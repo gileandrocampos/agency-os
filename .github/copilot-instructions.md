@@ -11,7 +11,11 @@ Node.js · TypeScript estrito · Playwright · Vitest · tsx (esbuild)
 - `npm run crawl <url>`
 - `npm run queue -- queue:<sub>`
 - `npm run safe-queue`
+- `npm run build`
+- `npm run dev`
+- `npm run check:context`
 - `npm test`
+- `npm run test:watch`
 - `npm run test:coverage`
 
 ## Convenções globais
