@@ -56,3 +56,4 @@ Node.js · TypeScript estrito · Playwright · Vitest · tsx (esbuild)
 ## Manutenção de docs
 - Ao mudar comportamento ou contrato de um módulo, atualize o doc dele no mesmo commit.
 - Novo módulo em `src/`: siga `docs/_templates/NEW_MODULE.md` (doc, instruction com `applyTo`, linha no mapa e em `docs/README.md`).
+- Fluxo de feature e Definition of Done: `docs/workflow.md`. Antes do PR, rode `safe-queue`.
