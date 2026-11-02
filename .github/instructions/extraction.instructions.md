@@ -4,6 +4,7 @@ applyTo: "src/parser/**,src/branding-extractor/**,src/contact-extractor/**"
 ---
 
 - Mantenha `src/parser/**` como orquestrador de extração; lógica específica fica nos extractors.
+- No parser, não implemente regex nem lógica de parsing especializada; delegue para extractors.
 - Em extractors, faça função pura sem I/O de arquivo, rede ou escrita em disco.
 - Retorne saída tipada e estável; não retorne estrutura ad hoc.
 - Campo não encontrado não é erro: retorne vazio/`undefined` conforme o contrato.

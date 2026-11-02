@@ -23,6 +23,7 @@ Node.js · TypeScript estrito · Playwright · Vitest · tsx (esbuild)
 - Shared (`src/config/**`, `src/logger/**`, `src/types/**`, `src/utils/**`) pode ser importado por qualquer camada.
 - Nao ha importacao direta entre modulos nao-shared; a orquestracao fica no nivel de aplicacao.
 - Shared nao importa de crawler, parser, extractors, manifest-builder, filesystem ou queue.
+- Em orquestradores, injete dependencias por parametro (com default) para facilitar testes sem acoplamento a mock de modulo.
 - Codigo: ingles; logs e mensagens para usuario: portugues; testes em portugues.
 - `strict` ativo; sem `any` explicito; sem default export; imports Node.js com namespace.
 - Funcoes stateless; max 40 linhas; params obrigatorios antes dos opcionais.
