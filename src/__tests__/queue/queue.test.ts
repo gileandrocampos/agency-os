@@ -28,6 +28,7 @@ import {
   enqueue,
   list,
   getNext,
+  claimNextPending,
   markDone,
   markFailed,
   recoverRunningJobs,
@@ -164,6 +165,31 @@ describe('getNext', () => {
     const next = getNext();
     expect(next).not.toBeNull();
     expect(next!.url).toBe('https://second.com');
+  });
+});
+
+describe('claimNextPending', () => {
+  beforeEach(() => {
+    testDb.prepare('DELETE FROM jobs').run();
+  });
+
+  it('não duplica o claim de dois jobs distintos sob disputa sequencial', () => {
+    enqueue({ url: 'https://first.com' });
+    enqueue({ url: 'https://second.com' });
+
+    const firstClaim = claimNextPending();
+    const secondClaim = claimNextPending();
+
+    expect(firstClaim).not.toBeNull();
+    expect(secondClaim).not.toBeNull();
+    expect(firstClaim!.id).not.toBe(secondClaim!.id);
+    expect(claimNextPending()).toBeNull();
+    expect(findByUrl(firstClaim!.url)!.status).toBe('running');
+    expect(findByUrl(secondClaim!.url)!.status).toBe('running');
+  });
+
+  it('retorna null quando não existe job pendente', () => {
+    expect(claimNextPending()).toBeNull();
   });
 });
 
