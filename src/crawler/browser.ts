@@ -101,3 +101,71 @@ function buildContextOptions(config: BrowserSessionConfig): Record<string, unkno
     extraHTTPHeaders: fingerprint.extraHeaders,
   };
 }
+
+export interface BrowserRuntime {
+  runInIsolatedContext<T>(task: (page: Page) => Promise<T>): Promise<T>;
+  close(): Promise<void>;
+}
+
+export async function createBrowserRuntime(
+  config: BrowserSessionConfig = DEFAULT_BROWSER_CONFIG,
+): Promise<BrowserRuntime> {
+  let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
+
+  async function ensureBrowser(): Promise<Awaited<ReturnType<typeof chromium.launch>>> {
+    if (browser !== null && isBrowserConnected(browser)) {
+      return browser;
+    }
+    if (browser !== null) {
+      await closeBrowserSafely(browser);
+    }
+    browser = await chromium.launch({
+      headless: config.headless,
+      slowMo: config.slowMoMs,
+    });
+    return browser;
+  }
+
+  async function runInIsolatedContext<T>(task: (page: Page) => Promise<T>): Promise<T> {
+    const activeBrowser = await ensureBrowser();
+    let context: Awaited<ReturnType<typeof activeBrowser.newContext>> | null = null;
+
+    try {
+      context = await activeBrowser.newContext(buildContextOptions(config));
+      const page = await context.newPage();
+      assertBrowserPageContract(page);
+      return await task(page);
+    } catch (error) {
+      if (!isBrowserConnected(activeBrowser)) {
+        browser = null;
+      }
+      throw error;
+    } finally {
+      if (context !== null) {
+        await context.close();
+      }
+    }
+  }
+
+  async function close(): Promise<void> {
+    if (browser !== null) {
+      await closeBrowserSafely(browser);
+      browser = null;
+    }
+  }
+
+  return { runInIsolatedContext, close };
+}
+
+function isBrowserConnected(browser: Awaited<ReturnType<typeof chromium.launch>>): boolean {
+  const candidate = browser as unknown as { isConnected?: () => boolean };
+  return candidate.isConnected === undefined || candidate.isConnected();
+}
+
+async function closeBrowserSafely(browser: Awaited<ReturnType<typeof chromium.launch>>): Promise<void> {
+  try {
+    await browser.close();
+  } catch {
+    // Browser already disconnected: no retry should block runtime cleanup.
+  }
+}

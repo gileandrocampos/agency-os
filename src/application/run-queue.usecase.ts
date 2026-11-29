@@ -1,6 +1,12 @@
 import { processQueue } from '../queue';
-import { runCrawler } from '../crawler';
+import { createBrowserRuntime, runCrawler } from '../crawler';
 
 export async function runQueueUseCase(): Promise<void> {
-  await processQueue(runCrawler);
+  const runtime = await createBrowserRuntime();
+
+  try {
+    await processQueue((url: string) => runCrawler(url, undefined, runtime));
+  } finally {
+    await runtime.close();
+  }
 }

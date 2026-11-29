@@ -17,7 +17,7 @@ import { validateUrl, extractDomain } from '../utils/url-validator';
 import { generateTimestamp } from '../utils/time';
 import { ensureDir, buildSessionDir, recordDomainAttempt, recordDomainBlock } from '../filesystem';
 import { GlobalConfig, GlobalConfigService, JsonFileConfigService } from '../config';
-import { createBrowserSession } from './browser';
+import { createBrowserRuntime, BrowserRuntime } from './browser';
 import { loadPage } from './page-loader';
 import { captureScreenshot } from './screenshot';
 import { saveHtml } from './html-saver';
@@ -83,19 +83,6 @@ function setupSession(config: CrawlerConfig): void {
   ensureDir(config.outputDir);
 }
 
-async function openSession(executionOptions: CrawlerExecutionOptions) {
-  logBrowser('Abrindo navegador');
-  return createBrowserSession({
-    headless: executionOptions.headless,
-    slowMoMs: executionOptions.slowMoMs,
-    antiBot: {
-      enabled: executionOptions.antiBot.enabled,
-      rotateFingerprint: executionOptions.antiBot.rotateFingerprint,
-      fingerprints: executionOptions.antiBot.fingerprints,
-    },
-  });
-}
-
 async function maybeDetectChallenge(
   page: Page,
   config: CrawlerConfig,
@@ -149,6 +136,7 @@ async function buildAndPersistManifest(page: Page, config: CrawlerConfig, artifa
 async function executeCrawl(
   config: CrawlerConfig,
   executionOptions: CrawlerExecutionOptions,
+  runtime: BrowserRuntime,
 ): Promise<CrawlerResult | null> {
   if (executionOptions.antiBot.blockMetrics.enabled) {
     safeRecordDomainAttempt(config, executionOptions);
@@ -156,24 +144,23 @@ async function executeCrawl(
 
   const delayBeforeAction = createHumanizedDelay(executionOptions.antiBot.humanizedDelay);
   const preparer = new PagePreparationService(undefined, undefined, delayBeforeAction);
-  const session = await openSession(executionOptions);
 
-  try {
+  return runtime.runInIsolatedContext(async (page: Page) => {
     logPage(`Carregando página: ${config.url}`);
-    await loadPage(session.page, config.url, delayBeforeAction);
+    await loadPage(page, config.url, delayBeforeAction);
 
-    const isBlocked = await maybeDetectChallenge(session.page, config, executionOptions);
+    const isBlocked = await maybeDetectChallenge(page, config, executionOptions);
     if (isBlocked) {
       return null;
     }
 
     logPrepare('Preparando página');
-    const prepResult = await preparer.prepare(session.page);
+    const prepResult = await preparer.prepare(page);
     prepResult.warnings.forEach((w) => logError(`Aviso preparação: ${w}`));
     logSuccess(`Página preparada em ${prepResult.totalDurationMs}ms`);
 
-    const artifacts = await captureArtifacts(session.page, config);
-    const { siteManifest, siteJsonFile, parsedSite, branding, contacts } = await buildAndPersistManifest(session.page, config, artifacts);
+    const artifacts = await captureArtifacts(page, config);
+    const { siteManifest, siteJsonFile, parsedSite, branding, contacts } = await buildAndPersistManifest(page, config, artifacts);
 
     return {
       url: config.url,
@@ -187,14 +174,13 @@ async function executeCrawl(
       branding,
       contacts,
     };
-  } finally {
-    await session.close();
-  }
+  });
 }
 
 export async function runCrawler(
   rawUrl: string,
   configService: GlobalConfigService = new JsonFileConfigService(),
+  runtime?: BrowserRuntime,
 ): Promise<CrawlerResult | null> {
   const url = validateUrl(rawUrl);
   const globalConfig = await configService.read();
@@ -212,16 +198,31 @@ export async function runCrawler(
     backoffMs: globalConfig.retry.backoffMs,
   };
 
-  const result = await withRetry(() => executeCrawl(config, executionOptions), retryOptions);
+  const ownedRuntime = runtime ?? await createBrowserRuntime({
+    headless: executionOptions.headless,
+    slowMoMs: executionOptions.slowMoMs,
+    antiBot: {
+      enabled: executionOptions.antiBot.enabled,
+      rotateFingerprint: executionOptions.antiBot.rotateFingerprint,
+      fingerprints: executionOptions.antiBot.fingerprints,
+    },
+  });
 
-  if (result === null) {
-    logSuccess('Processo concluído sem extração: domínio bloqueado por challenge');
-    return null;
+  try {
+    const result = await withRetry(() => executeCrawl(config, executionOptions, ownedRuntime), retryOptions);
+
+    if (result === null) {
+      logSuccess('Processo concluído sem extração: domínio bloqueado por challenge');
+      return null;
+    }
+
+    logSuccess('Processo concluído');
+    return result;
+  } finally {
+    if (runtime === undefined) {
+      await ownedRuntime.close();
+    }
   }
-
-  logSuccess('Processo concluído');
-
-  return result;
 }
 
 function buildExecutionOptions(globalConfig: GlobalConfig): CrawlerExecutionOptions {
@@ -312,3 +313,6 @@ function safeRecordDomainBlock(
     logError(`Aviso métrica anti-bot (block): ${detail}`);
   }
 }
+
+export { createBrowserRuntime } from './browser';
+export type { BrowserRuntime, BrowserSessionConfig } from './browser';
