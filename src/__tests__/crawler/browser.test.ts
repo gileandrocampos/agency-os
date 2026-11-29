@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createBrowserSession } from '../../crawler/browser';
+import { createBrowserSession, createBrowserRuntime } from '../../crawler/browser';
 
 const { mockPage, mockContext, mockBrowser } = vi.hoisted(() => {
   const mockPage = {
@@ -20,6 +20,7 @@ const { mockPage, mockContext, mockBrowser } = vi.hoisted(() => {
   const mockBrowser = {
     newContext: vi.fn().mockResolvedValue(mockContext),
     close: vi.fn().mockResolvedValue(undefined),
+    isConnected: vi.fn().mockReturnValue(true),
   };
   return { mockPage, mockContext, mockBrowser };
 });
@@ -123,6 +124,60 @@ describe('createBrowserSession', () => {
 
     const session = await createBrowserSession();
     await expect(session.close()).rejects.toThrow('falha ao fechar contexto');
+    expect(mockBrowser.close).toHaveBeenCalledOnce();
+  });
+});
+
+describe('createBrowserRuntime', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockContext.newPage.mockResolvedValue(mockPage);
+    mockContext.close.mockResolvedValue(undefined);
+    mockBrowser.newContext.mockResolvedValue(mockContext);
+    mockBrowser.close.mockResolvedValue(undefined);
+    mockBrowser.isConnected.mockReturnValue(true);
+  });
+
+  it('cria contexto novo e fecha cada contexto após cada job', async () => {
+    const runtime = await createBrowserRuntime();
+
+    await runtime.runInIsolatedContext(async () => undefined);
+    await runtime.runInIsolatedContext(async () => undefined);
+
+    expect(mockBrowser.newContext).toHaveBeenCalledTimes(2);
+    expect(mockContext.close).toHaveBeenCalledTimes(2);
+    expect(mockBrowser.close).not.toHaveBeenCalled();
+  });
+
+  it('fecha contexto e browser relançado após desconexão', async () => {
+    const runtime = await createBrowserRuntime();
+    await runtime.runInIsolatedContext(async () => undefined);
+
+    mockBrowser.isConnected.mockReturnValue(false);
+    await runtime.runInIsolatedContext(async () => undefined);
+
+    const { chromium } = await import('patchright');
+    expect(mockBrowser.close).toHaveBeenCalledOnce();
+    expect(chromium.launch).toHaveBeenCalledTimes(2);
+  });
+
+  it('fecha contexto mesmo quando task lança erro', async () => {
+    const runtime = await createBrowserRuntime();
+
+    await expect(runtime.runInIsolatedContext(async () => {
+      throw new Error('falha da task');
+    })).rejects.toThrow('falha da task');
+
+    expect(mockContext.close).toHaveBeenCalledOnce();
+  });
+
+  it('fecha browser no close do runtime', async () => {
+    const runtime = await createBrowserRuntime();
+    await runtime.runInIsolatedContext(async () => undefined);
+
+    await runtime.close();
+
+    expect(mockContext.close).toHaveBeenCalledOnce();
     expect(mockBrowser.close).toHaveBeenCalledOnce();
   });
 });

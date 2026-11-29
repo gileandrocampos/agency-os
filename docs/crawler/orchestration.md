@@ -9,9 +9,9 @@ Arquivo: `src/crawler/index.ts`
 
 Ponto central que combina todas as camadas em um fluxo coeso.
 
-### `runCrawler(rawUrl: string): Promise<CrawlerResult | null>`
+### `runCrawler(rawUrl: string, configService?, runtime?): Promise<CrawlerResult | null>`
 
-Função pública exportada. Executada pela CLI.
+Função pública exportada. Pode receber configuração injetada e um `BrowserRuntime` compartilhado pela fila.
 
 **Fluxo interno:**
 
@@ -20,19 +20,14 @@ Função pública exportada. Executada pela CLI.
 2. setupSession(config)      — cria diretórios, inicializa logger
 3. logStart / logUrl / logDir
 4. executeCrawl(config)
-     a. createBrowserSession()
-     b. loadPage(session.page, config.url)
-     c. detectChallenge(session.page)
+     a. runtime.runInIsolatedContext()
+     b. loadPage(page, config.url)
+     c. detectChallenge(page)
         - se detectar, registra métricas de bloqueio e encerra com `null`
      d. PagePreparationService.prepare(page)
-     e. captureScreenshot(desktop)
-     f. captureScreenshot(mobile)
-     g. saveHtml()
-     h. extractMetadata()
-     i. parseSite()
-     j. buildSiteManifest()
-     k. saveSiteManifest() → site.json
-     l. session.close()  [sempre, via finally]
+     e. captura screenshots, salva HTML e mantém artefatos
+     f. context.close() ao sair do contexto isolado
+     g. browser é relançado se desconectar e fechado pela entidade que criou o runtime
 5. logSuccess
 6. return CrawlerResult (ou `null` se challenge for detectado)
 ```

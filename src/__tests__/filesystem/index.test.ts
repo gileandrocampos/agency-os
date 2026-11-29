@@ -59,6 +59,20 @@ describe('filesystem', () => {
       const result = buildSessionDir('/out', 'site.com', '2026-06-01_10-00-00');
       expect(result).toContain('2026-06-01_10-00-00');
     });
+
+    it('gera nomes únicos para chamadas paralelas com o mesmo domínio e timestamp', () => {
+      const first = buildSessionDir('/out', 'site.com', '2026-06-01_10-00-00');
+      const second = buildSessionDir('/out', 'site.com', '2026-06-01_10-00-00');
+
+      expect(first).not.toBe(second);
+      expect(second).toContain('_2');
+    });
+
+    it('aplica suffix opcional no nome da sessão', () => {
+      const result = buildSessionDir('/out', 'site.com', '2026-06-01_10-00-00', 'job-1');
+
+      expect(result).toBe(path.join('/out', 'site.com_2026-06-01_10-00-00_job-1'));
+    });
   });
 
   describe('recordDomainAttempt', () => {

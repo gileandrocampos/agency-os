@@ -8,10 +8,12 @@
 | Comando                              | Descrição                              |
 |--------------------------------------|----------------------------------------|
 | `queue:add [--priority] [--max-attempts] <urls...>` | Enfileira URLs com prioridade e tentativas |
-| `queue:run`                          | Processa todos os jobs pendentes       |
+| `queue:run [--concurrency <number>]` | Processa todos os jobs pendentes com concorrência configurada |
 | `queue:list [-s <status>]`           | Lista os jobs (com filtro opcional)    |
 | `queue:status <url>`                 | Exibe o detalhe de um job pela URL     |
 | `queue:retry <url>`                  | Reencaminha um job `failed` para `pending` |
+
+A concorrência mínima é 1. O limite máximo vem de `queue.concurrency.max` em `config.json` e o valor padrão vem de `queue.concurrency.default`.
 
 **Fluxo recomendado:**
 
@@ -41,4 +43,13 @@ markFailed(id, msg)
   └─ attempts + 1 < max_attempts?
        ├─ sim → status = 'pending'   (pode ser reprocessado na execução atual ou no próximo queue:run)
        └─ não → status = 'failed'    (encerrado com erro)
+```
+
+## Benchmark
+
+Para executar os benchmarks de desempenho da fila, utilize os seguintes comandos:
+
+```bash
+npm run benchmark:baseline
+npm run benchmark:compare -- --concurrency 4 --runs 3
 ```

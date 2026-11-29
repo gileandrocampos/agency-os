@@ -26,6 +26,15 @@ Cria e gerencia a sessão de browser (Patchright + contexto + página). Encapsul
 
 **Ordem de fechamento:** `context.close()` → `browser.close()`. O context deve fechar primeiro para garantir que todos os handlers de rede sejam encerrados antes do processo do browser.
 
+### Interface `BrowserRuntime`
+
+| Propriedade | Tipo | Descrição |
+|---|---|---|
+| `runInIsolatedContext` | `<T>(task: (page: Page) => Promise<T>) => Promise<T>` | Cria contexto e página novos por execução, fecha o contexto no término e isola sessão/cookies |
+| `close` | `() => Promise<void>` | Fecha o browser compartilhado, quando conectado |
+
+O browser é criado sob demanda no primeiro contexto. Se desconectar, o runtime o fecha e relança antes do próximo contexto.
+
 ### `createBrowserSession(config): Promise<BrowserSession>`
 
 Lança o Chromium com opções de `headless` e `slowMo`, cria contexto e página, e aplica fingerprint de sessão quando habilitado:
@@ -35,6 +44,10 @@ Lança o Chromium com opções de `headless` e `slowMo`, cria contexto e página
 - `locale`
 - `Accept-Language` e outros headers
 - `isMobile`, `hasTouch` e `deviceScaleFactor`
+
+### `createBrowserRuntime(config?): Promise<BrowserRuntime>`
+
+Cria um runtime reutilizável para vários jobs. Quem cria o runtime é responsável por chamá-lo em `close()` no bloco `finally`; `runCrawler` cria e fecha seu próprio runtime quando nenhum é fornecido.
 
 ---
 

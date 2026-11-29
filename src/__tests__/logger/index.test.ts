@@ -121,4 +121,22 @@ describe('logger', () => {
     const line: string = consoleLogSpy.mock.calls[0][0];
     expect(line).toMatch(/\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
   });
+
+  it('mantém silêncio e arquivo separados entre scopes simultâneos', async () => {
+    const { createLoggerScope, withLoggerScope, setSilent, logStart } = await importLogger();
+    const silentScope = createLoggerScope('/tmp/silent', true);
+    const visibleScope = createLoggerScope('/tmp/visible', false);
+
+    await withLoggerScope(silentScope, async () => {
+      setSilent(true);
+      await Promise.resolve();
+      logStart('silencioso');
+    });
+    await withLoggerScope(visibleScope, async () => {
+      logStart('visível');
+    });
+
+    expect(consoleLogSpy).toHaveBeenCalledOnce();
+    expect(consoleLogSpy.mock.calls[0][0]).toContain('visível');
+  });
 });

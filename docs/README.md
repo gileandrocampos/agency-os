@@ -36,7 +36,7 @@
 | Page Preparation Runtime | [docs/page-preparation/runtime.md](./page-preparation/runtime.md) | Fluxo completo, defaults, utilitario compartilhado e status de implementacao. | Para validar comportamento end-to-end da preparacao. |
 | Parser | [docs/parser.md](./parser.md) | Parsing de HTML renderizado em estrutura tipada sem regra de negocio. | Ao alterar parse de HTML, metadata e extracao estrutural. |
 | Product | [docs/product.md](./product.md) | Contexto de produto, objetivo, uso e capacidades atuais/futuras da ferramenta. | Para contexto de produto e direcionamento funcional. |
-| Queue (indice) | [docs/queue/README.md](./queue/README.md) | Fila persistente de jobs com retries e processamento sequencial de crawls. | Ponto de entrada para alteracoes da fila. |
+| Queue (indice) | [docs/queue/README.md](./queue/README.md) | Fila persistente com retries, claim atômico e processamento concorrente configurável. | Ponto de entrada para alterações da fila. |
 | Queue Overview | [docs/queue/overview.md](./queue/overview.md) | Visao geral, interface publica e modelo de job da fila. | Para revisar contratos principais do modulo. |
 | Queue API | [docs/queue/api.md](./queue/api.md) | Operacoes de CRUD e consumer com regras de retry/processamento. | Ao alterar API da fila ou logica de consumo. |
 | Queue CLI | [docs/queue/cli.md](./queue/cli.md) | Comandos da fila via CLI e fluxo operacional de uso/retry. | Ao alterar comandos `queue:*` e operacao em terminal. |

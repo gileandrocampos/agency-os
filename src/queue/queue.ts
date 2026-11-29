@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { db } from './storage';
-import type { CrawlJobConfig, Job, JobPriority } from './types';
+import type { CrawlJobConfig, Job, JobPriority, RawJob } from './types';
 
 export interface EnqueueInput {
   url: string;
@@ -12,23 +12,9 @@ export interface EnqueueInput {
 
 export type EnqueueResult =
   | { created: true; job: Job }
-  | { created: false; reason: 'duplicate'; existingJob: Job };
+  | { created: false, reason: 'duplicate'; existingJob: Job };
 
 export const RUNNING_JOB_LEASE_MS = 5 * 60 * 1000;
-
-interface RawJob {
-  id: string;
-  url: string;
-  company_name: string | null;
-  priority: string | null;
-  config_json: string | null;
-  status: Job['status'];
-  attempts: number;
-  max_attempts: number;
-  error: string | null;
-  created_at: string;
-  updated_at: string;
-}
 
 function parsePriority(value: string | null): JobPriority {
   if (value === 'low' || value === 'normal' || value === 'high') {
@@ -151,29 +137,28 @@ export function list(filter: ListFilter = {}): Job[] {
   return jobs.map((job) => mapRawJob(job));
 }
 
-export function getNext(): Job | null {
+export function claimNextPending(): Job | null {
   const now = new Date().toISOString();
-  while (true) {
-    const job = db.prepare(`
-      SELECT * FROM jobs WHERE status = 'pending'
+  const job = db.prepare(`
+    UPDATE jobs
+    SET status = 'running', updated_at = ?
+    WHERE id = (
+      SELECT id FROM jobs
+      WHERE status = 'pending'
       ORDER BY attempts ASC,
         CASE priority WHEN 'high' THEN 3 WHEN 'normal' THEN 2 ELSE 1 END DESC,
         updated_at ASC,
         created_at ASC
       LIMIT 1
-    `).get() as RawJob | undefined;
+    )
+    RETURNING *
+  `).get(now) as RawJob | undefined;
 
-    if (!job) return null;
+  return job ? mapRawJob(job) : null;
+}
 
-    const result = db.prepare(`
-      UPDATE jobs SET status = 'running', updated_at = ?
-      WHERE id = ? AND status = 'pending'
-    `).run(now, job.id);
-
-    if (result.changes > 0) {
-      return mapRawJob({ ...job, status: 'running', updated_at: now });
-    }
-  }
+export function getNext(): Job | null {
+  return claimNextPending();
 }
 
 export function markDone(id: string): void {
