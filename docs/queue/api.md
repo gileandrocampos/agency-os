@@ -1,6 +1,6 @@
 > **Resumo**
-> Este arquivo reúne as operações de CRUD da fila e o consumer do processamento sequencial.
-> É o ponto de leitura para consultar a API pública, as regras de retry e o ciclo de execução dos jobs.
+> Este arquivo reúne as operações de CRUD da fila e o consumer de processamento concorrente.
+> É o ponto de leitura para consultar a API pública, o claim atômico, regras de retry e o ciclo de execução dos jobs.
 > Código: `src/queue/queue.ts` e `src/queue/consumer.ts`.
 
 ## Funções de CRUD (`queue.ts`)
@@ -40,9 +40,13 @@ list({ status: 'pending' })  // só pendentes
 
 ---
 
+### `claimNextPending(): Job | null`
+
+Reserva o próximo job pendente em uma única instrução SQL atômica e o marca como `running`. O desempate preserva a ordenação por tentativas, prioridade, `updated_at` e `created_at`.
+
 ### `getNext(): Job | null`
 
-Retorna o próximo job pendente ordenado por `attempts` crescente, prioridade (`high` → `normal` → `low`), `updated_at` crescente e, por fim, `created_at` crescente. O job é marcado como `running` de forma atômica.
+Alias temporário de compatibilidade para `claimNextPending()`.
 
 ---
 
@@ -86,16 +90,15 @@ Busca um job pela URL. Retorna `undefined` se não encontrado.
 
 ## Consumer (`consumer.ts`)
 
-### `processQueue(executor?): Promise<void>`
+### `processQueue(executor?, options?): Promise<void>`
 
-Processa todos os jobs pendentes em sequência:
+Por padrão usa o executor de crawler e processa a fila com concorrência 1. `options.concurrency` habilita um pool de workers, limitado pelo valor informado:
 
-1. Recupera jobs `running` com lease expirado via `recoverRunningJobs()`
-2. Conta os pendentes com `countPending()`
-3. Ativa modo silencioso no logger (`setSilent(true)`) para suprimir logs individuais de crawl
-4. Itera com `getNext()` → `executor.execute(job)` → `markDone()` ou `markFailed()`, renovando o lease durante a execução
-5. Restaura o logger (`setSilent(false)`) no bloco `finally`
-6. Exibe resumo final via `logQueue()`
+1. Recupera jobs `running` com lease expirado via `recoverRunningJobs()`.
+2. Conta os pendentes com `countPending()`.
+3. Cada worker chama atomicamente `claimNextPending()` até não haver jobs disponíveis.
+4. Executa o job, renovando o lease, e chama `markDone()` ou `markFailed()`.
+5. Exibe resumo final via `logQueue()`.
 
-`executor` é opcional e pode ser injetado via interface `QueueJobExecutor` ou função que recebe a URL. Jobs com retry podem ser executados novamente na mesma execução da fila.
+`executor` pode ser injetado via interface `QueueJobExecutor` ou função que recebe a URL. Jobs com retry podem ser executados novamente na mesma execução da fila.
 

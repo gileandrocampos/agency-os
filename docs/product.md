@@ -50,6 +50,8 @@ Logs de execução são gravados em `logs/execution.log`.
 - Execução segura com gate de testes (`safe-queue`)
 - `SiteParser`: extração de title, description, language, headings, paragraphs, links e images (cheerio)
 - `MetadataExtractor`: extração de metadados do `<head>` (title, description, keywords, author, viewport, charset, robots, canonical, Open Graph, Twitter Card)
+- Fila persistente com pool de workers configurável e claim atômico no SQLite
+- Benchmark local baseline e comparativo, com dataset versionado e relatório em `output/`
 
 ---
 

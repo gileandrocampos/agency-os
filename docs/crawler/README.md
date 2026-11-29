@@ -1,6 +1,6 @@
 > **Resumo**
-> Este módulo orquestra a sessão de crawl do site, valida a URL, cria a pasta de saída e produz os artefatos de renderização e análise.
-> Entradas: URL do site e configurações globais do processo.
+> Este módulo orquestra sessões de crawl isoladas, valida URLs, cria pastas de saída únicas e produz artefatos de renderização e análise.
+> Entradas: URL do site, configurações globais e runtime opcional de browser.
 > Saídas: screenshots, `page.html`, `site.json` e logs em `output/<domain>_<timestamp>/`.
 > Dependências: `src/crawler/**`, `src/config/`, `src/filesystem/**`, `src/logger/**`, `src/utils/**`, `src/types/**`.
 > Código: `src/crawler/**`, `src/filesystem/**`, `src/logger/**`, `src/config/`, `src/types/**`, `src/utils/**`.
