@@ -11,14 +11,20 @@ Node.js · TypeScript estrito · Playwright · Vitest · tsx (esbuild)
 - `npm run crawl <url>`
 - `npm run queue -- queue:<sub>`
 - `npm run safe-queue`
+- `npm run build`
+- `npm run dev`
+- `npm run check:context`
 - `npm test`
+- `npm run test:watch`
 - `npm run test:coverage`
 
 ## Convenções globais
-- Nunca usar `console.log` fora de `src/logger/`; logs passam pelo `Logger`.
+- Nunca use `console.*` fora de `src/logger/**`; use o logger de `src/logger`. Se o pedido exigir `console.log`, avise e use o logger.
+- Nunca instancie serviços dentro de funções; receba dependências por parâmetro (injeção).
 - Shared (`src/config/**`, `src/logger/**`, `src/types/**`, `src/utils/**`) pode ser importado por qualquer camada.
 - Nao ha importacao direta entre modulos nao-shared; a orquestracao fica no nivel de aplicacao.
 - Shared nao importa de crawler, parser, extractors, manifest-builder, filesystem ou queue.
+- Em orquestradores, injete dependencias por parametro (com default) para facilitar testes sem acoplamento a mock de modulo.
 - Codigo: ingles; logs e mensagens para usuario: portugues; testes em portugues.
 - `strict` ativo; sem `any` explicito; sem default export; imports Node.js com namespace.
 - Funcoes stateless; max 40 linhas; params obrigatorios antes dos opcionais.
@@ -51,3 +57,4 @@ Node.js · TypeScript estrito · Playwright · Vitest · tsx (esbuild)
 ## Manutenção de docs
 - Ao mudar comportamento ou contrato de um módulo, atualize o doc dele no mesmo commit.
 - Novo módulo em `src/`: siga `docs/_templates/NEW_MODULE.md` (doc, instruction com `applyTo`, linha no mapa e em `docs/README.md`).
+- Fluxo de feature e Definition of Done: `docs/workflow.md`. Antes do PR, rode `safe-queue`.

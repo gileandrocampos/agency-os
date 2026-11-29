@@ -43,3 +43,4 @@
 | Queue Storage | [docs/queue/storage.md](./queue/storage.md) | Persistencia SQLite e schema de jobs. | Ao alterar armazenamento e reprocessamento da fila. |
 | Roadmap | [docs/roadmap.md](./roadmap.md) | Evolucao planejada por versao, do nucleo de crawl ate modulos futuros. | Para planejamento e priorizacao de evolucoes. |
 | Testing | [docs/testing.md](./testing.md) | Praticas de teste do repositorio, escopo de suites e alvo de cobertura minima. | Ao escrever/ajustar testes e regras de cobertura. |
+| Workflow | [docs/workflow.md](./workflow.md) | Fluxo obrigatorio de desenvolvimento e checklist de Definition of Done. | antes de abrir PR ou concluir feature |
