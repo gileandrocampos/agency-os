@@ -17,7 +17,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "benchmark:baseline": "tsx script/baseline-benchmark.ts"
+    "benchmark:baseline": "tsx script/baseline-benchmark.ts",
+    "benchmark:compare": "tsx script/baseline-benchmark.ts --compare"
   },
   "dependencies": {
     "better-sqlite3": "^12.11.1",

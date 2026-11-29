@@ -2,9 +2,12 @@ import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   aggregateBenchmarkRuns,
+  aggregateBenchmarkComparison,
   executeBaselineBenchmark,
+  executeComparativeBenchmark,
   parseBenchmarkArgs,
   parseBenchmarkReport,
+  parseBenchmarkComparisonReport,
   readBenchmarkDataset,
 } from '../../application/baseline-benchmark';
 
@@ -53,5 +56,37 @@ describe('benchmark baseline', () => {
     ], 1, 25, 5);
 
     expect(report.averageMsPerUrl).toBe(18);
+  });
+
+  it('gera e valida relatório comparativo', () => {
+    const report = aggregateBenchmarkComparison(
+      [{ totalMs: 100, averageMsPerUrl: 20 }],
+      [{ totalMs: 40, averageMsPerUrl: 8 }],
+      1,
+      25,
+      5,
+      4,
+    );
+    const parsed = parseBenchmarkComparisonReport(JSON.stringify(report));
+
+    expect(parsed.baseline).toMatchObject({ concurrency: 1, totalMs: 100 });
+    expect(parsed.parallel).toMatchObject({ concurrency: 4, totalMs: 40, gainPercent: 60 });
+  });
+
+  it('executa baseline e paralelo contra o mesmo servidor local', async () => {
+    const report = await executeComparativeBenchmark(datasetPath, 1, 2, 2);
+
+    expect(report).toMatchObject({ version: 1, datasetVersion: 1, runs: 2, urls: 5 });
+    expect(report.baseline.runsDetail).toHaveLength(2);
+    expect(report.parallel.runsDetail).toHaveLength(2);
+    expect(report.parallel.concurrency).toBe(2);
+  });
+
+  it('rejeita relatório comparativo sem concorrência paralela válida', () => {
+    expect(() => parseBenchmarkComparisonReport(JSON.stringify({
+      version: 1,
+      baseline: { concurrency: 1, runsDetail: [] },
+      parallel: { concurrency: 0, runsDetail: [] },
+    }))).toThrow('concorrência paralela');
   });
 });

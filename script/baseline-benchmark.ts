@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as http from 'node:http';
 import * as path from 'node:path';
+import { executeComparativeBenchmark } from '../src/application/baseline-benchmark';
 
 export interface BenchmarkDataset {
   version: number;
@@ -154,9 +155,21 @@ export async function executeBaselineBenchmark(
 async function main(): Promise<void> {
   const projectRoot = path.resolve(__dirname, '..');
   const options = parseBenchmarkArgs(process.argv.slice(2));
+  const compare = process.argv.slice(2).includes('--compare');
+  const concurrencyArg = process.argv.slice(2).find((item, index, argv) => item === '--concurrency' && argv[index + 1]);
+  const concurrencyIndex = concurrencyArg ? process.argv.slice(2).indexOf('--concurrency') : -1;
+  const concurrency = concurrencyIndex >= 0
+    ? parsePositiveInteger(process.argv.slice(2)[concurrencyIndex + 1], 4, '--concurrency')
+    : 4;
   const datasetPath = path.join(projectRoot, 'data', 'baseline-benchmark.dataset.json');
-  const report = await executeBaselineBenchmark(datasetPath, options.latencyMs, options.runs);
-  const outputPath = path.resolve(projectRoot, options.output);
+  const report = compare
+    ? await executeComparativeBenchmark(datasetPath, options.latencyMs, options.runs, concurrency)
+    : await executeBaselineBenchmark(datasetPath, options.latencyMs, options.runs);
+  const defaultOutput = compare
+    ? 'output/baseline-benchmark-comparison.json'
+    : 'output/baseline-benchmark.json';
+  const explicitlyProvidedOutput = process.argv.slice(2).includes('--output');
+  const outputPath = path.resolve(projectRoot, explicitlyProvidedOutput ? options.output : defaultOutput);
   await fs.mkdir(path.dirname(outputPath), { recursive: true });
   await fs.writeFile(outputPath, JSON.stringify(report, null, 2));
 }
