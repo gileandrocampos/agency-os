@@ -56,9 +56,17 @@ export function registerQueueCommands(program: Command): void {
   program
     .command('queue:run')
     .description('Processa todos os jobs pendentes da fila')
-    .action(async () => {
+    .option('-c, --concurrency <number>', 'número máximo de crawls simultâneos')
+    .action(async (options: { concurrency?: string }) => {
       try {
-        await runQueueUseCase();
+        let concurrency: number | undefined;
+        if (options.concurrency !== undefined) {
+          concurrency = Number(options.concurrency);
+          if (!Number.isInteger(concurrency) || concurrency < 1) {
+            throw new Error('concurrency deve ser um inteiro maior ou igual a 1');
+          }
+        }
+        await runQueueUseCase(concurrency);
       } catch (error) {
         logError('Falha ao processar a fila', error);
         printError('O processamento da fila encerrou com erro.');

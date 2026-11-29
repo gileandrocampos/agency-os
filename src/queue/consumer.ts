@@ -1,5 +1,5 @@
 import {
-  getNext,
+  claimNextPending,
   markDone,
   markFailed,
   countPending,
@@ -68,6 +68,7 @@ async function processJob(
 
 export async function processQueue(
   executor: QueueJobExecutor | ((url: string) => Promise<unknown>) = new CrawlerQueueExecutor(),
+  options: { concurrency?: number } = {},
 ): Promise<void> {
   const recoveredJobs = recoverRunningJobs();
   if (recoveredJobs > 0) {
@@ -80,33 +81,38 @@ export async function processQueue(
     return;
   }
 
+  const requestedConcurrency = options.concurrency ?? 1;
+  const concurrency = Number.isFinite(requestedConcurrency)
+    ? Math.max(1, Math.floor(requestedConcurrency))
+    : 1;
   let attempts = 0;
   let completed = 0;
   let succeeded = 0;
   let failed = 0;
   const start = Date.now();
 
-  let job = getNext();
-  while (job) {
-    attempts++;
-    const result = await processJob(executor, job);
+  async function worker(): Promise<void> {
+    while (true) {
+      const job = claimNextPending();
+      if (!job) return;
 
-    if (result.outcome === 'retry') {
-      job = getNext();
-      continue;
+      attempts++;
+      const result = await processJob(executor, job);
+
+      if (result.outcome === 'retry') continue;
+
+      completed++;
+      if (result.outcome === 'done') {
+        succeeded++;
+        logQueue(formatResult(completed, total, job, 'done', result.durationMs));
+      } else {
+        failed++;
+        logQueue(formatResult(completed, total, job, 'failed', result.durationMs, result.reason));
+      }
     }
-
-    completed++;
-    if (result.outcome === 'done') {
-      succeeded++;
-      logQueue(formatResult(completed, total, job, 'done', result.durationMs));
-    } else {
-      failed++;
-      logQueue(formatResult(completed, total, job, 'failed', result.durationMs, result.reason));
-    }
-
-    job = getNext();
   }
+
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
 
   const totalSeconds = ((Date.now() - start) / 1000).toFixed(1);
   logQueue(`\nFila processada: ${completed} job(s) em ${totalSeconds}s — ${succeeded} sucesso(s), ${failed} falha(s), ${attempts} tentativa(s).`);

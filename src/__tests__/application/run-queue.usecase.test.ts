@@ -9,6 +9,16 @@ vi.mock('../../crawler', () => ({
   createBrowserRuntime: vi.fn(),
 }));
 
+vi.mock('../../config', () => ({
+  JsonFileConfigService: class {
+    read() {
+      return Promise.resolve({
+        queue: { concurrency: { default: 1, max: 4 } },
+      });
+    }
+  },
+}));
+
 import { processQueue } from '../../queue';
 import { createBrowserRuntime, runCrawler } from '../../crawler';
 import { runQueueUseCase } from '../../application/run-queue.usecase';
@@ -32,7 +42,10 @@ describe('runQueueUseCase', () => {
 
     expect(createBrowserRuntime).toHaveBeenCalledOnce();
     expect(processQueue).toHaveBeenCalledOnce();
-    expect(processQueue).toHaveBeenCalledWith(expect.any(Function));
+    expect(processQueue).toHaveBeenCalledWith(
+      expect.any(Function),
+      { concurrency: 1 },
+    );
     expect(runtime.close).toHaveBeenCalledOnce();
   });
 

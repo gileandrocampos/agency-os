@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../../queue/queue', () => ({
-  getNext: vi.fn(),
+  claimNextPending: vi.fn(),
   markDone: vi.fn(),
   markFailed: vi.fn(),
   recoverRunningJobs: vi.fn(),
@@ -16,7 +16,7 @@ vi.mock('../../logger', () => ({
 }));
 
 import {
-  getNext,
+  claimNextPending,
   markDone,
   markFailed,
   recoverRunningJobs,
@@ -63,13 +63,13 @@ describe('processQueue', () => {
     await processQueue(runCrawl);
 
     expect(logQueue).toHaveBeenCalledWith(expect.stringContaining('Nenhum job pendente'));
-    expect(getNext).not.toHaveBeenCalled();
+    expect(claimNextPending).not.toHaveBeenCalled();
   });
 
   it('não altera o modo silencioso global durante o processamento', async () => {
     (recoverRunningJobs as ReturnType<typeof vi.fn>).mockReturnValue(0);
     (countPending as ReturnType<typeof vi.fn>).mockReturnValue(1);
-    (getNext as ReturnType<typeof vi.fn>).mockReturnValueOnce(makeJob()).mockReturnValue(null);
+    (claimNextPending as ReturnType<typeof vi.fn>).mockReturnValueOnce(makeJob()).mockReturnValue(null);
     runCrawl.mockResolvedValue(undefined);
 
     await processQueue(runCrawl);
@@ -81,7 +81,7 @@ describe('processQueue', () => {
     const job = makeJob();
     (recoverRunningJobs as ReturnType<typeof vi.fn>).mockReturnValue(0);
     (countPending as ReturnType<typeof vi.fn>).mockReturnValue(1);
-    (getNext as ReturnType<typeof vi.fn>).mockReturnValueOnce(job).mockReturnValue(null);
+    (claimNextPending as ReturnType<typeof vi.fn>).mockReturnValueOnce(job).mockReturnValue(null);
     runCrawl.mockResolvedValue(undefined);
 
     await processQueue(runCrawl);
@@ -94,7 +94,7 @@ describe('processQueue', () => {
     const job = makeJob();
     (recoverRunningJobs as ReturnType<typeof vi.fn>).mockReturnValue(0);
     (countPending as ReturnType<typeof vi.fn>).mockReturnValue(1);
-    (getNext as ReturnType<typeof vi.fn>).mockReturnValueOnce(job).mockReturnValue(null);
+    (claimNextPending as ReturnType<typeof vi.fn>).mockReturnValueOnce(job).mockReturnValue(null);
     runCrawl.mockRejectedValue(new Error('timeout'));
 
     await processQueue(runCrawl);
@@ -111,7 +111,7 @@ describe('processQueue', () => {
       .mockRejectedValueOnce(new Error('timeout final'));
     (recoverRunningJobs as ReturnType<typeof vi.fn>).mockReturnValue(0);
     (countPending as ReturnType<typeof vi.fn>).mockReturnValue(1);
-    (getNext as ReturnType<typeof vi.fn>)
+    (claimNextPending as ReturnType<typeof vi.fn>)
       .mockReturnValueOnce(job)
       .mockReturnValueOnce(retriedJob)
       .mockReturnValue(null);
@@ -139,7 +139,7 @@ describe('processQueue', () => {
     runCrawl.mockReturnValue(crawl);
     (recoverRunningJobs as ReturnType<typeof vi.fn>).mockReturnValue(0);
     (countPending as ReturnType<typeof vi.fn>).mockReturnValue(1);
-    (getNext as ReturnType<typeof vi.fn>).mockReturnValueOnce(job).mockReturnValue(null);
+    (claimNextPending as ReturnType<typeof vi.fn>).mockReturnValueOnce(job).mockReturnValue(null);
     vi.useFakeTimers();
 
     const processing = processQueue(runCrawl);
@@ -155,7 +155,7 @@ describe('processQueue', () => {
     const job2 = makeJob({ id: 'job-2', url: 'https://b.com' });
     (recoverRunningJobs as ReturnType<typeof vi.fn>).mockReturnValue(0);
     (countPending as ReturnType<typeof vi.fn>).mockReturnValue(2);
-    (getNext as ReturnType<typeof vi.fn>)
+    (claimNextPending as ReturnType<typeof vi.fn>)
       .mockReturnValueOnce(job1)
       .mockReturnValueOnce(job2)
       .mockReturnValue(null);
@@ -180,7 +180,7 @@ describe('processQueue', () => {
     const job = makeJob();
     (recoverRunningJobs as ReturnType<typeof vi.fn>).mockReturnValue(0);
     (countPending as ReturnType<typeof vi.fn>).mockReturnValue(1);
-    (getNext as ReturnType<typeof vi.fn>).mockReturnValueOnce(job).mockReturnValue(null);
+    (claimNextPending as ReturnType<typeof vi.fn>).mockReturnValueOnce(job).mockReturnValue(null);
     runCrawl.mockRejectedValue(new Error('crash'));
 
     await processQueue(runCrawl);
@@ -204,10 +204,39 @@ describe('processQueue', () => {
 
     (recoverRunningJobs as ReturnType<typeof vi.fn>).mockReturnValue(0);
     (countPending as ReturnType<typeof vi.fn>).mockReturnValue(1);
-    (getNext as ReturnType<typeof vi.fn>).mockReturnValueOnce(job).mockReturnValue(null);
+    (claimNextPending as ReturnType<typeof vi.fn>).mockReturnValueOnce(job).mockReturnValue(null);
 
     await processQueue(executor);
 
     expect(execute).toHaveBeenCalledWith(job);
+  });
+
+  it('nunca excede o limite de execuções simultâneas', async () => {
+    const jobs = [
+      makeJob({ id: 'job-1', url: 'https://a.com' }),
+      makeJob({ id: 'job-2', url: 'https://b.com' }),
+      makeJob({ id: 'job-3', url: 'https://c.com' }),
+    ];
+    let active = 0;
+    let peak = 0;
+
+    (recoverRunningJobs as ReturnType<typeof vi.fn>).mockReturnValue(0);
+    (countPending as ReturnType<typeof vi.fn>).mockReturnValue(3);
+    (claimNextPending as ReturnType<typeof vi.fn>)
+      .mockReturnValueOnce(jobs[0])
+      .mockReturnValueOnce(jobs[1])
+      .mockReturnValueOnce(jobs[2])
+      .mockReturnValue(null);
+    runCrawl.mockImplementation(async () => {
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      active--;
+    });
+
+    await processQueue(runCrawl, { concurrency: 2 });
+
+    expect(peak).toBe(2);
+    expect(markDone).toHaveBeenCalledTimes(3);
   });
 });
