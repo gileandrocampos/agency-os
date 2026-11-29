@@ -66,7 +66,7 @@ describe('processQueue', () => {
     expect(getNext).not.toHaveBeenCalled();
   });
 
-  it('ativa o modo silencioso durante o processamento e restaura ao final', async () => {
+  it('não altera o modo silencioso global durante o processamento', async () => {
     (recoverRunningJobs as ReturnType<typeof vi.fn>).mockReturnValue(0);
     (countPending as ReturnType<typeof vi.fn>).mockReturnValue(1);
     (getNext as ReturnType<typeof vi.fn>).mockReturnValueOnce(makeJob()).mockReturnValue(null);
@@ -74,8 +74,7 @@ describe('processQueue', () => {
 
     await processQueue(runCrawl);
 
-    expect(setSilent).toHaveBeenNthCalledWith(1, true);
-    expect(setSilent).toHaveBeenNthCalledWith(2, false);
+    expect(setSilent).not.toHaveBeenCalled();
   });
 
   it('chama markDone e loga sucesso quando o crawl é bem-sucedido', async () => {
@@ -177,7 +176,7 @@ describe('processQueue', () => {
     expect(summaryCall[0]).toContain('1 falha');
   });
 
-  it('restaura o modo silencioso mesmo quando um job lança exceção inesperada', async () => {
+  it('não usa o modo silencioso quando um job lança exceção inesperada', async () => {
     const job = makeJob();
     (recoverRunningJobs as ReturnType<typeof vi.fn>).mockReturnValue(0);
     (countPending as ReturnType<typeof vi.fn>).mockReturnValue(1);
@@ -186,7 +185,7 @@ describe('processQueue', () => {
 
     await processQueue(runCrawl);
 
-    expect(setSilent).toHaveBeenCalledWith(false);
+    expect(setSilent).not.toHaveBeenCalled();
   });
 
   it('loga recuperação de jobs running antes de iniciar o loop', async () => {

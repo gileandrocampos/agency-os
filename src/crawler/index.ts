@@ -12,6 +12,8 @@ import {
   logSave,
   logSuccess,
   logError,
+  createLoggerScope,
+  withLoggerScope,
 } from '../logger';
 import { validateUrl, extractDomain } from '../utils/url-validator';
 import { generateTimestamp } from '../utils/time';
@@ -186,7 +188,24 @@ export async function runCrawler(
   const globalConfig = await configService.read();
   const config = buildConfig(url, globalConfig);
   const executionOptions = buildExecutionOptions(globalConfig);
+  const loggerScope = createLoggerScope(config.logsDir);
 
+  return withLoggerScope(loggerScope, () => executeCrawlerSession(
+    rawUrl,
+    config,
+    executionOptions,
+    globalConfig,
+    runtime,
+  ));
+}
+
+async function executeCrawlerSession(
+  rawUrl: string,
+  config: CrawlerConfig,
+  executionOptions: CrawlerExecutionOptions,
+  globalConfig: GlobalConfig,
+  runtime?: BrowserRuntime,
+): Promise<CrawlerResult | null> {
   setupSession(config);
 
   logStart('Iniciando análise');

@@ -1,12 +1,31 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+const reservedSessionDirs = new Set<string>();
+
 export function ensureDir(dirPath: string): void {
   fs.mkdirSync(dirPath, { recursive: true });
 }
 
-export function buildSessionDir(outputBase: string, domain: string, timestamp: string): string {
-  return path.join(outputBase, `${domain}_${timestamp}`);
+export function buildSessionDir(
+  outputBase: string,
+  domain: string,
+  timestamp: string,
+  suffix?: string,
+): string {
+  const baseName = `${domain}_${timestamp}`;
+  const safeSuffix = suffix?.trim().replace(/[^a-zA-Z0-9_-]+/g, '-') || undefined;
+  const baseDir = path.join(outputBase, safeSuffix ? `${baseName}_${safeSuffix}` : baseName);
+  let candidate = baseDir;
+  let collisionIndex = 2;
+
+  while (reservedSessionDirs.has(candidate) || fs.existsSync(candidate)) {
+    candidate = `${baseDir}_${collisionIndex}`;
+    collisionIndex++;
+  }
+
+  reservedSessionDirs.add(candidate);
+  return candidate;
 }
 
 interface DomainBlockMetric {

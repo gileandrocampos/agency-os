@@ -8,7 +8,7 @@ import {
   RUNNING_JOB_LEASE_MS,
 } from './queue';
 import { runCrawler } from '../crawler';
-import { setSilent, logQueue } from '../logger';
+import { logQueue } from '../logger';
 import type { Job } from './types';
 
 export interface QueueJobExecutor {
@@ -80,37 +80,32 @@ export async function processQueue(
     return;
   }
 
-  setSilent(true);
   let attempts = 0;
   let completed = 0;
   let succeeded = 0;
   let failed = 0;
   const start = Date.now();
 
-  try {
-    let job = getNext();
-    while (job) {
-      attempts++;
-      const result = await processJob(executor, job);
+  let job = getNext();
+  while (job) {
+    attempts++;
+    const result = await processJob(executor, job);
 
-      if (result.outcome === 'retry') {
-        job = getNext();
-        continue;
-      }
-
-      completed++;
-      if (result.outcome === 'done') {
-        succeeded++;
-        logQueue(formatResult(completed, total, job, 'done', result.durationMs));
-      } else {
-        failed++;
-        logQueue(formatResult(completed, total, job, 'failed', result.durationMs, result.reason));
-      }
-
+    if (result.outcome === 'retry') {
       job = getNext();
+      continue;
     }
-  } finally {
-    setSilent(false);
+
+    completed++;
+    if (result.outcome === 'done') {
+      succeeded++;
+      logQueue(formatResult(completed, total, job, 'done', result.durationMs));
+    } else {
+      failed++;
+      logQueue(formatResult(completed, total, job, 'failed', result.durationMs, result.reason));
+    }
+
+    job = getNext();
   }
 
   const totalSeconds = ((Date.now() - start) / 1000).toFixed(1);

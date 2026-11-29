@@ -281,6 +281,8 @@ vi.mock('../../logger', () => ({
   logPrepare: vi.fn(),
   logError: vi.fn(),
   logRetry: vi.fn(),
+  createLoggerScope: vi.fn().mockReturnValue({ logFilePath: '/logs/execution.log', silent: false }),
+  withLoggerScope: vi.fn().mockImplementation((_scope, task: () => Promise<unknown>) => task()),
 }));
 
 vi.mock('../../filesystem', () => ({
