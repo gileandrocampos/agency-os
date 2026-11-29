@@ -128,10 +128,15 @@ expect(() => minhaFuncao()).toThrow('mensagem');
 - Shape do resultado (`toMatchObject`), todos os sub-módulos chamados, argumentos corretos, encerramento de recursos
 
 ### CLI / Entry points
-- Sem argumento → `process.exit(1)`, com URL válida → ação correta, erro → `logError` + `process.exit(1)`
+- Erro de validação de argumento do Commander (ex.: sem argumento) → `process.exit(1)`
+- Com URL válida → ação correta; falha no handler → `logError` + `process.exitCode = 1`
 
-### Steps e Tasks (`page-preparer`)
-- `page.evaluate` chamado uma vez, `PreparationStepResult` correto em sucesso e em falha, erro prefixado (`NomeTask failed: ...`)
+### Tasks (`page-preparer`)
+- `WaitDomTask`, `WaitFontsTask` e `WaitImagesTask` retornam `Promise<void>`, chamam `page.evaluate` e propagam erro prefixado (`NomeTask failed: ...`)
+
+### Steps (`page-preparer`)
+- Retornam `PreparationStepResult` correto em sucesso e em falha
+- Validar as chamadas de `page.evaluate` conforme o step; não exigir uma única chamada para steps como `ScrollActivator`
 - Para steps com `clickFirstMatch`: `vi.mock('../../../crawler/page-preparer/click-first-match', ...)`
 
 ### `PagePreparationService`

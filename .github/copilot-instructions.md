@@ -19,7 +19,7 @@ Node.js · TypeScript estrito · Playwright · Vitest · tsx (esbuild)
 - `npm run test:coverage`
 
 ## Convenções globais
-- Nunca use `console.*`; use o logger de `src/logger`. Se o pedido exigir `console.log`, avise e use o logger.
+- Nunca use `console.*` fora de `src/logger/**`; use o logger de `src/logger`. Se o pedido exigir `console.log`, avise e use o logger.
 - Nunca instancie serviços dentro de funções; receba dependências por parâmetro (injeção).
 - Shared (`src/config/**`, `src/logger/**`, `src/types/**`, `src/utils/**`) pode ser importado por qualquer camada.
 - Nao ha importacao direta entre modulos nao-shared; a orquestracao fica no nivel de aplicacao.
