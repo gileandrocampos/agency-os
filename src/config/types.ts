@@ -56,6 +56,12 @@ export interface BrowserConfig {
   [key: string]: JsonValue;
 }
 
+export interface QueueConcurrencyConfig {
+  default: number;
+  max: number;
+  [key: string]: JsonValue;
+}
+
 export interface GlobalConfig {
   storage: {
     logsDir: string;
@@ -63,6 +69,10 @@ export interface GlobalConfig {
     [key: string]: JsonValue;
   };
   browser: BrowserConfig;
+  queue: {
+    concurrency: QueueConcurrencyConfig;
+    [key: string]: JsonValue;
+  };
   network: Record<string, JsonValue>;
   locale: Record<string, JsonValue>;
   logging: Record<string, JsonValue>;

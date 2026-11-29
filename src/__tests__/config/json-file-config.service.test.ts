@@ -90,4 +90,38 @@ describe('JsonFileConfigService', () => {
 
     await expect(service.read()).rejects.toThrow(/Configuração inválida/);
   });
+
+  it('aplica defaults de concorrência da fila', async () => {
+    await fs.writeFile(configFilePath, JSON.stringify({}), 'utf-8');
+    const service = new JsonFileConfigService(configFilePath);
+
+    const config = await service.read();
+
+    expect(config.queue.concurrency).toEqual({ default: 1, max: 4 });
+  });
+
+  it('aceita concorrência dentro da faixa configurada', async () => {
+    await fs.writeFile(
+      configFilePath,
+      JSON.stringify({ queue: { concurrency: { default: 2, max: 3 } } }),
+      'utf-8',
+    );
+    const service = new JsonFileConfigService(configFilePath);
+
+    const config = await service.read();
+
+    expect(config.queue.concurrency).toEqual({ default: 2, max: 3 });
+  });
+
+  it.each([
+    [{ default: 0, max: 4 }, /deve ser pelo menos 1/],
+    [{ default: 1, max: 5 }, /deve ser no máximo 4/],
+    [{ default: 1.5, max: 4 }, /número inteiro/],
+    [{ default: 3, max: 2 }, /default não pode ser maior que max/],
+  ])('rejeita concorrência inválida %j', async (concurrency, expected) => {
+    await fs.writeFile(configFilePath, JSON.stringify({ queue: { concurrency } }), 'utf-8');
+    const service = new JsonFileConfigService(configFilePath);
+
+    await expect(service.read()).rejects.toThrow(expected);
+  });
 });
