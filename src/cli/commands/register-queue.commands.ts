@@ -77,7 +77,7 @@ export function registerQueueCommands(program: Command): void {
   program
     .command('queue:list')
     .description('Lista os jobs da fila')
-    .option('-s, --status <status>', 'filtrar por status (pending, running, done, failed)')
+    .option('-s, --status <status>', 'filtrar por status (pending, running, done, failed, blocked)')
     .action((options: { status?: JobStatus }) => {
       const jobs = list(options.status ? { status: options.status } : {});
 
@@ -87,7 +87,7 @@ export function registerQueueCommands(program: Command): void {
       }
 
       for (const job of jobs) {
-        const icon = { pending: '⏳', running: '🔄', done: '✅', failed: '❌' }[job.status];
+        const icon = { pending: '⏳', running: '🔄', done: '✅', failed: '❌', blocked: '⛔' }[job.status];
         printInfo(`${icon} ${job.status.padEnd(8)} ${job.url}`);
       }
 

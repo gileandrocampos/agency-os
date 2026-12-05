@@ -2,12 +2,14 @@ import { Page } from 'playwright';
 import type { RequestPolicy } from './compliance/request-policy';
 
 export class NavigationBlockedError extends Error {
+  readonly complianceBlocked = true;
   constructor(reason: string) {
     super(`Navegação bloqueada pela política de compliance: ${reason}`);
   }
 }
 
 export class HttpResponseBlockedError extends Error {
+  readonly complianceBlocked = true;
   constructor(readonly status: number) {
     super(`Navegação bloqueada: resposta HTTP ${status}`);
   }

@@ -31,6 +31,7 @@ import { extractMetadata, parseSite } from '../parser';
 import { extractBranding } from '../branding-extractor';
 import { extractContacts } from '../contact-extractor';
 import { buildSiteManifest, saveSiteManifest } from '../manifest-builder';
+import type { ComplianceDecision } from '../manifest-builder';
 import { detectChallenge } from './anti-bot/challenge-detector';
 import { createHumanizedDelay } from './anti-bot/humanized-delay';
 import { BrowserFingerprintProfile } from './anti-bot/fingerprint-rotator';
@@ -61,6 +62,7 @@ interface CrawlerExecutionOptions {
   headless: boolean;
   slowMoMs: number;
   compliance?: {
+    userAgent: string;
     maxPages: number;
     maxScrollSteps: number;
     maxScrollTimeMs: number;
@@ -141,7 +143,13 @@ async function captureArtifacts(page: Page, config: CrawlerConfig): Promise<Sess
   return { desktopPath, mobilePath, htmlPath, html };
 }
 
-async function buildAndPersistManifest(page: Page, config: CrawlerConfig, artifacts: SessionArtifacts) {
+async function buildAndPersistManifest(
+  page: Page,
+  config: CrawlerConfig,
+  artifacts: SessionArtifacts,
+  executionOptions: CrawlerExecutionOptions,
+  decisions: ComplianceDecision[],
+) {
   const branding = await extractBranding(page);
   const metadata = extractMetadata(artifacts.html);
   const parsedSite = parseSite(artifacts.html, config.url);
@@ -158,6 +166,18 @@ async function buildAndPersistManifest(page: Page, config: CrawlerConfig, artifa
     metadata,
     branding,
     contacts,
+    compliance: {
+      userAgent: executionOptions.compliance?.userAgent ?? '',
+      status: 'done',
+      decisions: decisions.length > 0 ? decisions : [{
+        url: config.url,
+        at: new Date().toISOString(),
+        allowed: true,
+        source: 'origin-fallback',
+        rule: null,
+        status: null,
+      }],
+    },
   });
   const siteJsonFile = await saveSiteManifest(siteManifest, config.outputDir);
   return { siteManifest, siteJsonFile, parsedSite, branding, contacts };
@@ -173,6 +193,8 @@ async function executeCrawl(
     safeRecordDomainAttempt(config, executionOptions);
   }
 
+  const decisions: ComplianceDecision[] = [];
+
   const delayBeforeAction = createHumanizedDelay(executionOptions.antiBot.humanizedDelay);
   const preparationConfig = executionOptions.compliance
     ? {
@@ -185,6 +207,18 @@ async function executeCrawl(
 
   if (requestPolicy !== undefined) {
     const navigationDecision = await requestPolicy.evaluateRequest(new URL(config.url));
+    decisions.push({
+      url: config.url,
+      at: new Date().toISOString(),
+      allowed: navigationDecision.allowed,
+      source: navigationDecision.reason === 'robots'
+        ? 'robots'
+        : navigationDecision.reason === 'tracker'
+          ? 'exception'
+          : 'origin-fallback',
+      rule: navigationDecision.robots?.rule ?? null,
+      status: null,
+    });
     if (!navigationDecision.allowed) {
       logError(`Navegação bloqueada pela política de compliance: ${navigationDecision.reason}`);
       return null;
@@ -210,7 +244,13 @@ async function executeCrawl(
     logSuccess(`Página preparada em ${prepResult.totalDurationMs}ms`);
 
     const artifacts = await captureArtifacts(page, config);
-    const { siteManifest, siteJsonFile, parsedSite, branding, contacts } = await buildAndPersistManifest(page, config, artifacts);
+    const { siteManifest, siteJsonFile, parsedSite, branding, contacts } = await buildAndPersistManifest(
+      page,
+      config,
+      artifacts,
+      executionOptions,
+      decisions,
+    );
 
     return {
       url: config.url,
@@ -302,6 +342,7 @@ function buildExecutionOptions(globalConfig: GlobalConfig): CrawlerExecutionOpti
     ...browserConfig,
     compliance: compliance
       ? {
+        userAgent: compliance.userAgent,
         maxPages: compliance.maxPages,
         maxScrollSteps: compliance.maxScrollSteps,
         maxScrollTimeMs: compliance.maxScrollTimeMs,

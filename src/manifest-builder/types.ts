@@ -25,6 +25,22 @@ export interface ManifestSource {
   timestamp: string;
   outputDir: string;
   artifacts: ManifestArtifacts;
+  userAgent?: string | null;
+}
+
+export interface ComplianceDecision {
+  url: string;
+  at: string;
+  allowed: boolean;
+  source: 'robots' | 'origin-fallback' | 'exception';
+  rule: string | null;
+  status: number | null;
+}
+
+export interface ManifestComplianceAudit {
+  userAgent: string;
+  status: 'done' | 'blocked' | 'failed';
+  decisions: ComplianceDecision[];
 }
 
 export interface ManifestSeoAnalysis {
@@ -73,6 +89,7 @@ export interface ManifestContent {
 export interface SiteManifest {
   schemaVersion: string;
   source: ManifestSource;
+  compliance?: ManifestComplianceAudit;
   content: ManifestContent;
   branding: BrandingExtractionResult;
   analysis: ManifestAnalysis;
@@ -86,6 +103,7 @@ export interface ManifestBuilderInput {
   domain: string;
   timestamp: string;
   outputDir: string;
+  compliance?: ManifestComplianceAudit;
   htmlFile: string;
   screenshotDesktop: string;
   screenshotMobile: string;

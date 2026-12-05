@@ -2,6 +2,7 @@ import {
   claimNextPending,
   markDone,
   markFailed,
+  markBlocked,
   countPending,
   recoverRunningJobs,
   refreshRunningJobLease,
@@ -12,17 +13,17 @@ import { logQueue } from '../logger';
 import type { Job } from './types';
 
 export interface QueueJobExecutor {
-  execute(job: Job): Promise<void>;
+  execute(job: Job): Promise<unknown>;
 }
 
 class CrawlerQueueExecutor implements QueueJobExecutor {
-  async execute(job: Job): Promise<void> {
-    await runCrawler(job.url);
+  async execute(job: Job): Promise<unknown> {
+    return runCrawler(job.url);
   }
 }
 
-function formatResult(index: number, total: number, job: Job, status: 'done' | 'failed', durationMs: number, reason?: string): string {
-  const icon = status === 'done' ? '✅' : '❌';
+function formatResult(index: number, total: number, job: Job, status: 'done' | 'failed' | 'blocked', durationMs: number, reason?: string): string {
+  const icon = status === 'done' ? '✅' : status === 'blocked' ? '⛔' : '❌';
   const seconds = (durationMs / 1000).toFixed(1);
   const suffix = reason ? ` (${reason})` : '';
   return `[${index}/${total}] ${job.url} ... ${icon} ${status}${suffix} (${seconds}s)`;
@@ -33,7 +34,14 @@ function formatRetry(attempt: number, maxAttempts: number, job: Job, durationMs:
   return `[retry ${attempt}/${maxAttempts}] ${job.url} ... ⚠ retry agendado (${reason}) (${seconds}s)`;
 }
 
-type JobOutcome = 'done' | 'retry' | 'failed';
+type JobOutcome = 'done' | 'retry' | 'failed' | 'blocked';
+
+function isComplianceBlock(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const markedError = error as Error & { complianceBlocked?: boolean };
+  if (markedError.complianceBlocked) return true;
+  return /robots|403|429|captcha|challenge|bloquead/i.test(error.message);
+}
 
 async function processJob(
   executor: QueueJobExecutor | ((url: string) => Promise<unknown>),
@@ -44,14 +52,26 @@ async function processJob(
 
   try {
     if (typeof executor === 'function') {
-      await executor(job.url);
+      const result = await executor(job.url);
+      if (result === null) {
+        markBlocked(job.id, 'Crawl bloqueado pela política de compliance');
+        return { outcome: 'blocked', durationMs: Date.now() - start, reason: 'compliance bloqueou a execução' };
+      }
     } else {
-      await executor.execute(job);
+      const result = await executor.execute(job);
+      if (result === null) {
+        markBlocked(job.id, 'Crawl bloqueado pela política de compliance');
+        return { outcome: 'blocked', durationMs: Date.now() - start, reason: 'compliance bloqueou a execução' };
+      }
     }
     markDone(job.id);
     return { outcome: 'done', durationMs: Date.now() - start };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    if (isComplianceBlock(error)) {
+      markBlocked(job.id, message);
+      return { outcome: 'blocked', durationMs: Date.now() - start, reason: message };
+    }
     markFailed(job.id, message);
 
     const attempt = job.attempts + 1;
@@ -105,6 +125,9 @@ export async function processQueue(
       if (result.outcome === 'done') {
         succeeded++;
         logQueue(formatResult(completed, total, job, 'done', result.durationMs));
+      } else if (result.outcome === 'blocked') {
+        failed++;
+        logQueue(formatResult(completed, total, job, 'blocked', result.durationMs, result.reason));
       } else {
         failed++;
         logQueue(formatResult(completed, total, job, 'failed', result.durationMs, result.reason));

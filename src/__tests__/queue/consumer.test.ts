@@ -4,6 +4,7 @@ vi.mock('../../queue/queue', () => ({
   claimNextPending: vi.fn(),
   markDone: vi.fn(),
   markFailed: vi.fn(),
+  markBlocked: vi.fn(),
   recoverRunningJobs: vi.fn(),
   refreshRunningJobLease: vi.fn(),
   RUNNING_JOB_LEASE_MS: 300_000,
@@ -19,6 +20,7 @@ import {
   claimNextPending,
   markDone,
   markFailed,
+  markBlocked,
   recoverRunningJobs,
   countPending,
   refreshRunningJobLease,
@@ -101,6 +103,33 @@ describe('processQueue', () => {
 
     expect(markFailed).toHaveBeenCalledWith(job.id, 'timeout');
     expect(logQueue).toHaveBeenCalledWith(expect.stringContaining('failed'));
+  });
+
+  it('marca como blocked sem retry quando o crawl retorna bloqueio de compliance', async () => {
+    const job = makeJob({ max_attempts: 3 });
+    (recoverRunningJobs as ReturnType<typeof vi.fn>).mockReturnValue(0);
+    (countPending as ReturnType<typeof vi.fn>).mockReturnValue(1);
+    (claimNextPending as ReturnType<typeof vi.fn>).mockReturnValueOnce(job).mockReturnValue(null);
+    runCrawl.mockResolvedValue(null);
+
+    await processQueue(runCrawl);
+
+    expect(markBlocked).toHaveBeenCalledWith(job.id, 'Crawl bloqueado pela política de compliance');
+    expect(markFailed).not.toHaveBeenCalled();
+    expect(logQueue).toHaveBeenCalledWith(expect.stringContaining('blocked'));
+  });
+
+  it('marca 403 como blocked sem agendar retry', async () => {
+    const job = makeJob({ max_attempts: 3 });
+    (recoverRunningJobs as ReturnType<typeof vi.fn>).mockReturnValue(0);
+    (countPending as ReturnType<typeof vi.fn>).mockReturnValue(1);
+    (claimNextPending as ReturnType<typeof vi.fn>).mockReturnValueOnce(job).mockReturnValue(null);
+    runCrawl.mockRejectedValue(new Error('Navegação bloqueada: resposta HTTP 403'));
+
+    await processQueue(runCrawl);
+
+    expect(markBlocked).toHaveBeenCalledWith(job.id, 'Navegação bloqueada: resposta HTTP 403');
+    expect(markFailed).not.toHaveBeenCalled();
   });
 
   it('loga retry separadamente e conta apenas o resultado terminal no progresso', async () => {
