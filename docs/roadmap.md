@@ -63,3 +63,7 @@
 - [ ] Pipeline completa com um clique
 - [ ] Templates de propostas comerciais
 - [ ] Comparação Antes x Depois
+
+### Backlog transversal de conformidade
+- [ ] Avaliar retenção automática de `output/` e limpeza por prazo configurável
+- [ ] Avaliar opt-out explícito para persistência de contatos pessoais

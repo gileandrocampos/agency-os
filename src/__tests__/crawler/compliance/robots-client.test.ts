@@ -1,7 +1,22 @@
 import * as http from 'node:http';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DefaultRobotsClient } from '../../../crawler/compliance/robots-client';
+
+interface ResponseFixture {
+  status: number;
+  body: string;
+}
+
+function readResponseFixtures(): Record<'robots404' | 'robots500', ResponseFixture> {
+  const fixturePath = path.join(__dirname, '../../fixtures/compliance/responses.json');
+  return JSON.parse(fs.readFileSync(fixturePath, 'utf8')) as Record<
+    'robots404' | 'robots500',
+    ResponseFixture
+  >;
+}
 
 describe('DefaultRobotsClient', () => {
   let server: http.Server;
@@ -49,7 +64,8 @@ describe('DefaultRobotsClient', () => {
   }
 
   it('bloqueia a regra disallow mais específica', async () => {
-    robotsBody = 'User-agent: *\nDisallow: /private\nAllow: /private/ajuda\n';
+    const fixturePath = path.join(__dirname, '../../fixtures/compliance/robots.txt');
+    robotsBody = fs.readFileSync(fixturePath, 'utf8');
     const client = createClient();
 
     const blocked = await client.isAllowed(new URL(`${origin}/private/conta`));
@@ -85,7 +101,9 @@ describe('DefaultRobotsClient', () => {
   });
 
   it('libera respostas 4xx como fallback', async () => {
-    robotsStatus = 404;
+    const fixtures = readResponseFixtures();
+    robotsStatus = fixtures.robots404.status;
+    robotsBody = fixtures.robots404.body;
     const client = createClient();
 
     await expect(client.isAllowed(new URL(`${origin}/qualquer`))).resolves.toEqual({
@@ -96,7 +114,9 @@ describe('DefaultRobotsClient', () => {
   });
 
   it('bloqueia respostas 5xx', async () => {
-    robotsStatus = 503;
+    const fixtures = readResponseFixtures();
+    robotsStatus = fixtures.robots500.status;
+    robotsBody = fixtures.robots500.body;
     const client = createClient();
 
     await expect(client.isAllowed(new URL(`${origin}/qualquer`))).resolves.toEqual({
@@ -107,9 +127,9 @@ describe('DefaultRobotsClient', () => {
   });
 
   it('bloqueia robots.txt maior que o limite de bytes', async () => {
-    robotsHeaders = { 'content-length': '20' };
-    robotsBody = 'x';
-    const client = createClient({ maxBytes: 10 });
+    const fixturePath = path.join(__dirname, '../../fixtures/compliance/robots-oversized.txt');
+    robotsBody = fs.readFileSync(fixturePath, 'utf8');
+    const client = createClient({ maxBytes: 512000 });
 
     await expect(client.isAllowed(new URL(`${origin}/qualquer`))).resolves.toEqual({
       allowed: false,

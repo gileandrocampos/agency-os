@@ -44,3 +44,6 @@ Thumbs.db
 *.tsbuildinfo
 
 .github/_handoff.md
+
+# Lista pessoal de URLs para smoke real
+script/smoke-real.urls.txt

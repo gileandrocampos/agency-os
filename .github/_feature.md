@@ -47,7 +47,8 @@ interface RobotsClient { isAllowed(url: URL): Promise<RobotsResult>; clearCache?
 - Decisão T4: o scroll usa maxScrollTimeMs; 403/429 lançam erro não retentável e captcha visível aguarda resolução manual.
 - [x] T5 — Auditoria e fila: adicionar decisões/horários/status ao ManifestBuilder e status `blocked` à fila/consumer. Aceite: `site.json` registra UA e URL auditada; robots/403/429/captcha não entram em retry. Testes: manifest-builder/index/queue/consumer. Contexto mínimo: #file docs/manifest-builder.md resumo + docs/queue/README.md resumo.
 - Decisão T5: bloqueios por compliance marcam o job como `blocked` sem consumir retries; o manifesto inclui auditoria opcional com UA e decisões.
-- [ ] T6 — Fixtures, smoke e docs: criar fixtures robots/403/429/redirect/500/>500KiB, `smoke:real` e lista git-ignored; criar compliance README/roadmap. Aceite: testes locais sem rede; smoke usa sites reais opt-in; docs ligam checklist/pitch/prospecção. Contexto mínimo: #file docs/README.md resumo + docs/workflow.md resumo.
+- [x] T6 — Fixtures, smoke e docs: criar fixtures robots/403/429/redirect/500/>500KiB, `smoke:real` e lista git-ignored; criar compliance README/roadmap. Aceite: testes locais sem rede; smoke usa sites reais opt-in; docs ligam checklist/pitch/prospecção.
+- Decisão T6: fixtures locais cobrem responses, robots e redirect; smoke real exige opt-in explícito e URLs externas ficam fora do Git. Contexto mínimo: #file docs/README.md resumo + docs/workflow.md resumo.
 
 ## DoD → teste
 | Critério | Prova |

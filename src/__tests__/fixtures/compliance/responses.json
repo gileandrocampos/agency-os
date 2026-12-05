@@ -1,0 +1,6 @@
+{
+  "robots404": { "status": 404, "body": "" },
+  "robots500": { "status": 500, "body": "" },
+  "blocked403": { "status": 403, "body": "Forbidden" },
+  "blocked429": { "status": 429, "body": "Too Many Requests" }
+}
