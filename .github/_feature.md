@@ -1,55 +1,68 @@
-# Feature: Crawler Multi-browser
+# Feature: Task 8 — Conformidade de crawl (MVP enxuto)
 
 ## Objetivo
-Elevar throughput local com isolamento forte de sessão e previsibilidade operacional.
-Preparar base para escala de produto (futuro SaaS/UI) sem quebrar contratos atuais.
-Manter compatibilidade: default segue concorrência 1.
+Fazer o crawler usar identidade identificável, respeitar robots.txt, limites de navegação e bloquear trackers em uma visita isolada.
+Registrar UA, decisões de robots, horário e status por URL no `site.json`, sem stealth, proxy ou retry automático de 403/429/captcha.
+Preservar a Task 7: runtime compartilhado, claim concorrente, timeout e retry só transitório já cobertos na main.
 
 ## Fora de escopo
-Execução distribuída/multi-máquina e orquestração remota.
+- Execução distribuída, parecer jurídico, stealth, proxy e resolução automática de captcha.
+- Retenção automática de `output/`; opt-out de persistência de contatos pessoais fica no roadmap.
+- Crawl em massa: cada execução continua limitada a uma sessão de páginas principais.
 
 ## Módulos e arquivos afetados
-src/config/types.ts; src/config/schema.ts; src/crawler/browser.ts; src/crawler/index.ts; src/filesystem/index.ts; src/logger/index.ts; src/queue/storage.ts; src/queue/types.ts; src/queue/queue.ts; src/queue/consumer.ts; src/queue/index.ts; src/application/run-queue.usecase.ts; src/cli/index.ts; .github/instructions/queue.instructions.md; .github/instructions/shared.instructions.md; src/__tests__/config/json-file-config.service.test.ts; src/__tests__/crawler/browser.test.ts; src/__tests__/crawler/index.test.ts; src/__tests__/queue/queue.test.ts; src/__tests__/queue/consumer.test.ts.
+- `src/config/schema.ts`, `src/config/types.ts`: bloco `compliance` e defaults.
+- `src/crawler/compliance/*`, `src/crawler/index.ts`, `src/crawler/browser.ts`: parser, cache, UA e interceptação.
+- `src/crawler/page-loader.ts`, `src/crawler/page-preparer/*`: navegação e limites de scroll.
+- `src/types/index.ts`, `src/manifest-builder/types.ts`, `src/manifest-builder/manifest-builder.ts`: auditoria.
+- `src/queue/types.ts`, `src/queue/queue.ts`, `src/queue/consumer.ts`: status bloqueado sem retry.
+- `src/__tests__/crawler/compliance/*`, `src/__tests__/crawler/index.test.ts`, `src/__tests__/queue/*`: fixtures locais.
+- `script/smoke-real.ts`, `package.json`, `.gitignore`: smoke manual opt-in.
+- `docs/compliance.md`, `docs/README.md`, `docs/roadmap.md`: documentação e backlog.
 
 ## Contratos novos ou alterados
-type QueueConcurrencyConfig = { default: number; max: number }.
-interface GlobalConfig { queue: { concurrency: QueueConcurrencyConfig } }.
-interface BrowserRuntime { runInIsolatedContext<T>(task: (page: Page) => Promise<T>): Promise<T>; close(): Promise<void> }.
-function createBrowserRuntime(config?: BrowserSessionConfig): Promise<BrowserRuntime>.
-function runCrawler(rawUrl: string, configService?: GlobalConfigService, runtime?: BrowserRuntime): Promise<CrawlerResult | null>.
-function buildSessionDir(outputBase: string, domain: string, timestamp: string, suffix?: string): string.
-function claimNextPending(): Job | null.
-function processQueue(executor?: QueueJobExecutor | ((url: string) => Promise<unknown>), options?: { concurrency?: number }): Promise<void>.
-
-## Regras de rollout
-Nenhum caminho com concorrência efetiva > 1 fica acessível antes da conclusão da T4.
+```ts
+interface ComplianceConfig {
+  userAgent: string; contactUrl: string;
+  robots: { enabled: true; cacheTtlMs: 86400000; maxBytes: 512000; redirectLimit: 5 };
+  crawlDelayMs: number; maxPages: number;
+  maxScrollSteps: number; maxScrollTimeMs: number;
+  blockTrackers: true; captcha: { manualResolve: true; maxConcurrency: 1 };
+  domainExceptions: Array<{ domain: string; reason: string }>;
+}
+type JobStatus = 'pending' | 'running' | 'done' | 'failed' | 'blocked';
+interface ComplianceDecision { url: string; at: string; allowed: boolean; source: 'robots'|'origin-fallback'|'exception'; rule: string|null; status: number|null }
+interface RobotsResult { allowed: boolean; rule: string|null; reason: 'allow'|'disallow'|'no-agent'|'fallback'|'5xx'|'unreachable'|'blocked-robots' }
+interface RobotsClient { isAllowed(url: URL): Promise<RobotsResult>; clearCache?(): void }
+```
 
 ## Tarefas
-- [x] T1 Baseline sequencial local (<=5 arquivos): benchmark com servidor HTTP local de fixtures + latência artificial configurável, dataset fixo versionado e saída JSON; sem sites reais. Aceite: reproduzível e estável com concorrência 1. Testes: parser/agregador do resultado JSON e leitura do dataset. Contexto mínimo: #package.json #src/cli/index.ts #src/application/run-queue.usecase.ts. Doc Resumo: docs/queue/README.md.
-- Desvio T1: benchmark isolado em script e módulo de aplicação, sem alterar CLI ou use case de fila nesta etapa.
-- [x] T2 Config de concorrência (<=5 arquivos): adicionar queue.concurrency.default/max no schema/tipos com default=1 e max inicial=4 (validado). Aceite: inválidos falham com erro descritivo; sem config mantém comportamento atual. Testes: json-file-config.service cobrindo default/faixa/rejeição. Contexto mínimo: #src/config/types.ts #src/config/schema.ts #src/config/json-file-config.service.ts. Doc Resumo: docs/core.md.
-- Desvio T2: validação genérica de faixa/inteiro no schema processor e regra adicional de default <= max.
-- [x] T3 BrowserRuntime resiliente (<=5 arquivos): browser reutilizável por execução da fila, contexto novo por job, relançar browser ao desconectar/cair; runtime criado uma vez por quem orquestra e fechado em finally por quem criou. Aceite: sem vazamento de sessão entre jobs, recovery de queda validado por teste, fechamento garantido em erro. Testes: browser/index e crawler/index para isolamento, recovery e ordem de close. Contexto mínimo: #src/crawler/browser.ts #src/crawler/index.ts #src/application/run-queue.usecase.ts. Doc Resumo: docs/crawler/README.md.
-- Desvio T3: runtime lazy, cria o browser apenas no primeiro contexto isolado e fecha contextos a cada job.
-- [x] T4 Hardening pré-paralelo (<=5 arquivos): logger com escopo (sem flip global de silent entre jobs) e buildSessionDir sempre único para mesmo domínio/timestamp em paralelo. Aceite: não há interferência de logs entre execuções; diretórios não colidem. Testes: logger/index + filesystem/index + crawler/index. Contexto mínimo: #src/logger/index.ts #src/filesystem/index.ts #src/crawler/index.ts. Doc Resumo: docs/core.md e docs/crawler/README.md.
-- Desvio T4: scopes assíncronos no logger e remoção do setSilent da fila; nomes de sessão reservados em memória e por existência no filesystem.
-- [x] T5 Claim atômico na fila (<=5 arquivos): implementar claim em uma única instrução SQL atômica compatível com driver síncrono atual; ajustar queue.ts, storage.ts, types.ts. Aceite: sem duplicidade de claim sob corrida; sem regressão de retry/status. Testes: queue/queue para disputa e consistência. Contexto mínimo: #src/queue/queue.ts #src/queue/storage.ts #src/queue/types.ts. Doc Resumo: docs/queue/README.md.
-- Desvio T5: claim implementado como um único UPDATE ... RETURNING; getNext permanece como alias temporário de compatibilidade.
-- [x] T6 Worker pool + wiring runtime + CLI (<=5 arquivos): habilitar processamento com N workers respeitando limite, plugar runtime único da execução e expor flag --concurrency na CLI (respeitando min=1 e max do config). Aceite: teste prova que nunca existem mais que N execuções simultâneas; semântica de done/failed/retry preservada. Testes: queue/consumer focado em limite de simultaneidade e encerramento. Contexto mínimo: #src/queue/consumer.ts #src/application/run-queue.usecase.ts #src/crawler/index.ts #src/cli/index.ts. Doc Resumo: docs/queue/README.md e docs/application.md.
-- Desvio T6: worker pool usa claim atômico por worker e runtime Playwright permanece único e fechado pelo use case.
-- [x] T7 Benchmark comparativo final (<=5 arquivos): executar paralelo vs baseline com o mesmo dataset local da T1 e publicar JSON comparativo. Aceite: relatório com tempo total, tempo médio por URL e ganho percentual; sem sites reais. Testes: validação de esquema do relatório comparativo. Contexto mínimo: #package.json #src/application/run-queue.usecase.ts #src/queue/consumer.ts. Doc Resumo: docs/queue/README.md.
-- Desvio T7: comparação usa fetch HTTP local sobre o mesmo dataset da T1, sem orquestrar a fila de jobs, com 4 workers como padrão e JSON em output/baseline-benchmark-comparison.json.
+- [x] T1 — Configuração e validação: adicionar compliance schema/tipos, contato obrigatório identificável, allowlist com motivo e defaults estritos. Aceite: config inválida falha; defaults 24h/500KiB/redirect 5/página/scroll. Testes: json-file-config.service. Contexto mínimo: #file docs/core.md resumo + `.github/instructions/shared.instructions.md`.
+- Decisão T1: contato padrão aponta ao repositório oficial e proteções estritas só podem permanecer ativadas.
+- [ ] T2 — Parser/cache robots: criar `src/crawler/compliance/robots-client.ts` com Allow/Disallow, `*`, `$`, maior especificidade, bytes, redirect e fallback. Aceite: 4xx liberam; 5xx/erro bloqueiam; cache por origem ≤24h. Testes: servidor HTTP local de fixture. Contexto mínimo: #file docs/crawler/README.md resumo + orchestration somente se necessário.
+- [ ] T3 — Integrar navegação e subrecursos: aplicar robots antes de navegações/requests elegíveis e UA configurável; bloquear trackers analytics externos. Aceite: URL bloqueada vira resultado sem extração/retry; regras aplicadas a subrecursos. Testes: crawler/browser/page-loader. Contexto mínimo: #file docs/crawler/README.md resumo + overview somente se necessário.
+- [ ] T4 — Limites e respostas: limitar páginas/steps/tempo de scroll; tratar 403/429/captcha sem retry. Aceite: captcha pausa em modo visível com concorrência 1 até resolução manual; 403/429 encerram e marcam bloqueado. Testes: crawler/page-preparer. Contexto mínimo: #file docs/page-preparation/README.md resumo + docs/crawler/README.md resumo.
+- [ ] T5 — Auditoria e fila: adicionar decisões/horários/status ao ManifestBuilder e status `blocked` à fila/consumer. Aceite: `site.json` registra UA e URL auditada; robots/403/429/captcha não entram em retry. Testes: manifest-builder/index/queue/consumer. Contexto mínimo: #file docs/manifest-builder.md resumo + docs/queue/README.md resumo.
+- [ ] T6 — Fixtures, smoke e docs: criar fixtures robots/403/429/redirect/500/>500KiB, `smoke:real` e lista git-ignored; criar compliance README/roadmap. Aceite: testes locais sem rede; smoke usa sites reais opt-in; docs ligam checklist/pitch/prospecção. Contexto mínimo: #file docs/README.md resumo + docs/workflow.md resumo.
 
-## Docs a atualizar ao final
-docs/queue/README.md; docs/crawler/README.md; docs/core.md; docs/application.md; docs/product.md (se citar execução sequencial); docs/roadmap.md (marcar Task 7).
+## DoD → teste
+| Critério | Prova |
+|---|---|
+| Implementação responsável + logs/erros | testes compliance/crawler passando; escrita apenas em `src/logger/**` |
+| Robots RFC 9309 essencial + cache | fixtures: disallow, allow, wildcard, 404, 500, bytes, redirects |
+| Bloqueios sem retry | testes 403/429/robots/captcha e status da fila |
+| Auditoria no site.json | testes ManifestBuilder e resultado crawler bloqueado |
+| Cobertura, safe-queue e docs | `npm run test:coverage`; `npm run safe-queue`; `npm run check:context` |
+| Branch pronta para PR | CHANGELOG, docs compliance/README/roadmap atualizados |
 
-## Instruções internas a atualizar
-.github/instructions/queue.instructions.md (remover restrição de consumo sequencial por getNext após T6).
-.github/instructions/shared.instructions.md (adicionar regra de logger com escopo e evitar dependência em estado global para concorrência).
+## Docs a atualizar
+- Criar `docs/compliance.md`: comportamento, pitch privado, troca de textos/assets, licença de fontes e prospecção poucas mensagens/opção de recusa.
+- Adicionar Compliance no índice de `docs/README.md`.
+- Registrar retenção automática de output e opt-out de contatos pessoais no backlog de `docs/roadmap.md`.
+- Atualizar Core, Crawler, Queue e ManifestBuilder nos contratos diretamente alterados.
 
 ## Riscos e decisões em aberto
-Risco: contenção SQLite em alta carga; mitigar com claim curto e testes de corrida.
-Risco: throughput maior elevar bloqueio anti-bot; manter limite conservador e métricas por domínio.
-Risco: regressão de UX de logs em terminal com workers.
-Decisão tomada: expor flag --concurrency na CLI.
-Decisão tomada: max inicial de concorrência no schema = 4.
+- Decisões tomadas: captcha pausa em modo visível com concorrência 1; aplicar robots a navegações principais e subrecursos.
+- Task 7 já cobre runtime compartilhado, claim por worker, timeout e retry transitório; não duplicar.
+- Risco: tracker bloqueado pode impedir recursos legítimos; manter lista estrita e teste por fixture.
+- Risco: Crawl-delay por agente/origem varia; validar cabeçalhos case-insensitive e aplicar por origem ao agente configurado.

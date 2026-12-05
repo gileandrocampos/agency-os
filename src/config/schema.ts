@@ -215,6 +215,105 @@ export const GLOBAL_CONFIG_SCHEMA: ConfigSchemaNode = {
         backoffMs: { type: 'number', defaultValue: 1000 },
       },
     },
+    compliance: {
+      type: 'object',
+      additionalProperties: false,
+      validate: (value) => {
+        if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+          return null;
+        }
+        if (typeof value.userAgent !== 'string' || value.userAgent.trim() === '') {
+          return 'userAgent deve identificar o crawler';
+        }
+        if (typeof value.contactUrl !== 'string') {
+          return 'contactUrl deve ser uma URL HTTP(S) identificável';
+        }
+        try {
+          const contactUrl = new URL(value.contactUrl);
+          if (contactUrl.protocol !== 'http:' && contactUrl.protocol !== 'https:') {
+            return 'contactUrl deve ser uma URL HTTP(S) identificável';
+          }
+        } catch {
+          return 'contactUrl deve ser uma URL HTTP(S) identificável';
+        }
+        if (value.robots === null || typeof value.robots !== 'object' || Array.isArray(value.robots)) {
+          return null;
+        }
+        if (value.robots.enabled !== true) {
+          return 'robots.enabled deve ser true';
+        }
+        if (value.blockTrackers !== true) {
+          return 'blockTrackers deve ser true';
+        }
+        if (value.captcha === null || typeof value.captcha !== 'object' || Array.isArray(value.captcha)) {
+          return null;
+        }
+        if (value.captcha.manualResolve !== true) {
+          return 'captcha.manualResolve deve ser true';
+        }
+        if (value.captcha.maxConcurrency !== 1) {
+          return 'captcha.maxConcurrency deve ser 1';
+        }
+        return null;
+      },
+      properties: {
+        userAgent: {
+          type: 'string',
+          defaultValue: 'AgencyOS/1.0 (+https://github.com/gileandrocampos/agency-os)',
+        },
+        contactUrl: {
+          type: 'string',
+          defaultValue: 'https://github.com/gileandrocampos/agency-os',
+        },
+        robots: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            enabled: { type: 'boolean', defaultValue: true },
+            cacheTtlMs: { type: 'number', defaultValue: 86400000, minimum: 0, integer: true },
+            maxBytes: { type: 'number', defaultValue: 512000, minimum: 1, integer: true },
+            redirectLimit: { type: 'number', defaultValue: 5, minimum: 0, integer: true },
+          },
+        },
+        crawlDelayMs: { type: 'number', defaultValue: 1000, minimum: 0, integer: true },
+        maxPages: { type: 'number', defaultValue: 20, minimum: 1, integer: true },
+        maxScrollSteps: { type: 'number', defaultValue: 20, minimum: 1, integer: true },
+        maxScrollTimeMs: { type: 'number', defaultValue: 30000, minimum: 1, integer: true },
+        blockTrackers: { type: 'boolean', defaultValue: true },
+        captcha: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            manualResolve: { type: 'boolean', defaultValue: true },
+            maxConcurrency: { type: 'number', defaultValue: 1, minimum: 1, maximum: 1, integer: true },
+          },
+        },
+        domainExceptions: {
+          type: 'array',
+          defaultValue: [],
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            validate: (value) => {
+              if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+                return null;
+              }
+              if (typeof value.domain !== 'string' || value.domain.trim() === '') {
+                return 'domain deve ser informado';
+              }
+              if (typeof value.reason !== 'string' || value.reason.trim() === '') {
+                return 'reason deve ser informada';
+              }
+              return null;
+            },
+            properties: {
+              domain: { type: 'string' },
+              reason: { type: 'string' },
+            },
+          },
+        },
+      },
+    },
     queue: {
       type: 'object',
       additionalProperties: true,
