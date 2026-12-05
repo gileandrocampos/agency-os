@@ -98,7 +98,7 @@ Por padrão usa o executor de crawler e processa a fila com concorrência 1. `op
 2. Conta os pendentes com `countPending()`.
 3. Cada worker chama atomicamente `claimNextPending()` até não haver jobs disponíveis.
 4. Executa o job, renovando o lease, e chama `markDone()` ou `markFailed()`.
-5. Exibe resumo final via `logQueue()`.
+5. Aguarda todos os workers terminarem antes de propagar uma falha de worker.
+6. Exibe resumo final via `logQueue()`.
 
 `executor` pode ser injetado via interface `QueueJobExecutor` ou função que recebe a URL. Jobs com retry podem ser executados novamente na mesma execução da fila.
-

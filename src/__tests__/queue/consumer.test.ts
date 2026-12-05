@@ -239,4 +239,28 @@ describe('processQueue', () => {
     expect(peak).toBe(2);
     expect(markDone).toHaveBeenCalledTimes(3);
   });
+
+  it('aguarda os outros workers antes de propagar uma falha de claim', async () => {
+    const job = makeJob();
+    let finishJob!: () => void;
+    const inFlightJob = new Promise<void>((resolve) => {
+      finishJob = resolve;
+    });
+    const execute = vi.fn().mockReturnValue(inFlightJob);
+    (recoverRunningJobs as ReturnType<typeof vi.fn>).mockReturnValue(0);
+    (countPending as ReturnType<typeof vi.fn>).mockReturnValue(2);
+    (claimNextPending as ReturnType<typeof vi.fn>)
+      .mockReturnValueOnce(job)
+      .mockImplementationOnce(() => { throw new Error('falha no claim'); });
+    let settled = false;
+
+    const processing = processQueue({ execute }, { concurrency: 2 });
+    void processing.finally(() => { settled = true; }).catch(() => undefined);
+    await Promise.resolve();
+
+    expect(settled).toBe(false);
+    finishJob();
+    await expect(processing).rejects.toThrow('falha no claim');
+    expect(markDone).toHaveBeenCalledWith(job.id);
+  });
 });

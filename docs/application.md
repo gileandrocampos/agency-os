@@ -10,7 +10,7 @@
 
 - `crawlSiteUseCase(input)` recebe `{ url: string }` e delega para `runCrawler(url)`.
 - `enqueueSitesUseCase(input)` recebe `{ urls: string[] }` e enfileira cada URL via `enqueue`.
-- `runQueueUseCase(concurrency?)` lê o config global, valida o limite efetivo e usa um único `BrowserRuntime` para todos os workers da execução.
+- `runQueueUseCase(concurrency?)` lê o config global, valida o limite efetivo e usa um único `BrowserRuntime` configurado com as opções de browser para todos os workers da execução.
 - `src/application/index.ts` reexporta os três use cases acima.
 - `src/cli/index.ts` registra comandos `crawl` e `queue:*` no `Command` principal.
 - `crawl` exige argumento `<url>`.

@@ -5,6 +5,7 @@ vi.mock('../../queue', () => ({
 }));
 
 vi.mock('../../crawler', () => ({
+  buildBrowserSessionConfig: vi.fn().mockReturnValue({ headless: true, slowMoMs: 0, antiBot: {} }),
   runCrawler: vi.fn(),
   createBrowserRuntime: vi.fn(),
 }));
@@ -20,7 +21,7 @@ vi.mock('../../config', () => ({
 }));
 
 import { processQueue } from '../../queue';
-import { createBrowserRuntime, runCrawler } from '../../crawler';
+import { buildBrowserSessionConfig, createBrowserRuntime, runCrawler } from '../../crawler';
 import { runQueueUseCase } from '../../application/run-queue.usecase';
 
 describe('runQueueUseCase', () => {
@@ -41,6 +42,8 @@ describe('runQueueUseCase', () => {
     await runQueueUseCase();
 
     expect(createBrowserRuntime).toHaveBeenCalledOnce();
+    expect(buildBrowserSessionConfig).toHaveBeenCalledOnce();
+    expect(createBrowserRuntime).toHaveBeenCalledWith({ headless: true, slowMoMs: 0, antiBot: {} });
     expect(processQueue).toHaveBeenCalledOnce();
     expect(processQueue).toHaveBeenCalledWith(
       expect.any(Function),

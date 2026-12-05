@@ -62,8 +62,21 @@ export async function readBenchmarkDataset(filePath: string): Promise<BenchmarkD
 
 export function parseBenchmarkArgs(argv: string[]): { latencyMs: number; runs: number; output: string } {
   const options = new Map<string, string>();
-  for (let index = 0; index < argv.length; index += 2) {
-    if (argv[index]?.startsWith('--')) options.set(argv[index], argv[index + 1]);
+  const valueOptions = new Set(['--latency-ms', '--runs', '--output', '--concurrency']);
+  for (let index = 0; index < argv.length; index += 1) {
+    const option = argv[index];
+    if (option === '--compare') continue;
+    if (!valueOptions.has(option ?? '')) {
+      if (option?.startsWith('--')) throw new Error(`Opção desconhecida: ${option}`);
+      continue;
+    }
+
+    const value = argv[index + 1];
+    if (value === undefined || value.startsWith('--')) {
+      throw new Error(`Valor ausente para ${option}.`);
+    }
+    options.set(option!, value);
+    index += 1;
   }
   const latencyMs = parseLatency(options.get('--latency-ms'));
   const runs = parsePositiveInteger(options.get('--runs'), 3, '--runs');

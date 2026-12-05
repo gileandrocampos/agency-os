@@ -1,3 +1,4 @@
+import * as crypto from 'node:crypto';
 import type { Page } from 'playwright';
 import { CrawlerConfig, CrawlerResult, DESKTOP_VIEWPORT, MOBILE_VIEWPORT } from '../types';
 import {
@@ -32,6 +33,7 @@ import { buildSiteManifest, saveSiteManifest } from '../manifest-builder';
 import { detectChallenge } from './anti-bot/challenge-detector';
 import { createHumanizedDelay } from './anti-bot/humanized-delay';
 import { BrowserFingerprintProfile } from './anti-bot/fingerprint-rotator';
+import type { BrowserSessionConfig } from './browser';
 
 interface AntiBotRuntimeConfig {
   enabled: boolean;
@@ -76,12 +78,13 @@ function buildConfig(url: URL, globalConfig: GlobalConfig): CrawlerConfig {
     timestamp,
     outputDir,
     logsDir: globalConfig.storage.logsDir,
+    logFileName: `execution-${crypto.randomUUID()}.log`,
   };
 }
 
 function setupSession(config: CrawlerConfig): void {
   ensureDir(config.logsDir);
-  initLogger(config.logsDir);
+  initLogger(config.logsDir, config.logFileName);
   ensureDir(config.outputDir);
 }
 
@@ -188,7 +191,7 @@ export async function runCrawler(
   const globalConfig = await configService.read();
   const config = buildConfig(url, globalConfig);
   const executionOptions = buildExecutionOptions(globalConfig);
-  const loggerScope = createLoggerScope(config.logsDir);
+  const loggerScope = createLoggerScope(config.logsDir, false, config.logFileName);
 
   return withLoggerScope(loggerScope, () => executeCrawlerSession(
     rawUrl,
@@ -217,15 +220,7 @@ async function executeCrawlerSession(
     backoffMs: globalConfig.retry.backoffMs,
   };
 
-  const ownedRuntime = runtime ?? await createBrowserRuntime({
-    headless: executionOptions.headless,
-    slowMoMs: executionOptions.slowMoMs,
-    antiBot: {
-      enabled: executionOptions.antiBot.enabled,
-      rotateFingerprint: executionOptions.antiBot.rotateFingerprint,
-      fingerprints: executionOptions.antiBot.fingerprints,
-    },
-  });
+  const ownedRuntime = runtime ?? await createBrowserRuntime(buildBrowserSessionConfig(globalConfig));
 
   try {
     const result = await withRetry(() => executeCrawl(config, executionOptions, ownedRuntime), retryOptions);
@@ -247,16 +242,12 @@ async function executeCrawlerSession(
 function buildExecutionOptions(globalConfig: GlobalConfig): CrawlerExecutionOptions {
   const antiBot = globalConfig.browser.antiBot;
   const isEnabled = antiBot.enabled;
-  const stealthEnabled = antiBot.stealth;
-  const fingerprints = antiBot.fingerprints;
+  const browserConfig = buildBrowserSessionConfig(globalConfig);
 
   return {
-    headless: globalConfig.browser.headless,
-    slowMoMs: globalConfig.browser.slowMoMs,
+    ...browserConfig,
     antiBot: {
-      enabled: isEnabled && stealthEnabled,
-      rotateFingerprint: antiBot.rotateFingerprint,
-      fingerprints: mapFingerprints(fingerprints),
+      ...browserConfig.antiBot,
       humanizedDelay: {
         enabled: antiBot.humanizedDelay.enabled && isEnabled,
         minMs: antiBot.humanizedDelay.minMs,
@@ -270,6 +261,19 @@ function buildExecutionOptions(globalConfig: GlobalConfig): CrawlerExecutionOpti
         enabled: antiBot.blockMetrics.enabled && isEnabled,
         fileName: antiBot.blockMetrics.fileName,
       },
+    },
+  };
+}
+
+export function buildBrowserSessionConfig(globalConfig: GlobalConfig): BrowserSessionConfig {
+  const antiBot = globalConfig.browser.antiBot;
+  return {
+    headless: globalConfig.browser.headless,
+    slowMoMs: globalConfig.browser.slowMoMs,
+    antiBot: {
+      enabled: antiBot.enabled && antiBot.stealth,
+      rotateFingerprint: antiBot.rotateFingerprint,
+      fingerprints: mapFingerprints(antiBot.fingerprints),
     },
   };
 }

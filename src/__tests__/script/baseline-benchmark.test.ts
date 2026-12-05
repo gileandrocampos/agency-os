@@ -25,6 +25,10 @@ describe('benchmark baseline', () => {
     expect(parseBenchmarkArgs(['--latency-ms', '0', '--runs', '2', '--output', 'out.json']))
       .toEqual({ latencyMs: 0, runs: 2, output: 'out.json' });
     expect(() => parseBenchmarkArgs(['--runs', '0'])).toThrow('--runs deve ser um inteiro');
+    expect(parseBenchmarkArgs(['--compare', '--runs', '5', '--latency-ms', '0', '--output', 'report.json']))
+      .toEqual({ latencyMs: 0, runs: 5, output: 'report.json' });
+    expect(() => parseBenchmarkArgs(['--runs'])).toThrow('Valor ausente para --runs');
+    expect(() => parseBenchmarkArgs(['--output', '--compare'])).toThrow('Valor ausente para --output');
   });
 
   it('gera e parseia um relatório agregado a partir do servidor local', async () => {

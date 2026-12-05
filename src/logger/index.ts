@@ -14,9 +14,13 @@ const state: LoggerScope = {
 
 const loggerScopeStorage = new asyncHooks.AsyncLocalStorage<LoggerScope>();
 
-export function createLoggerScope(logsDir?: string, silent = false): LoggerScope {
+export function createLoggerScope(
+  logsDir?: string,
+  silent = false,
+  logFileName = 'execution.log',
+): LoggerScope {
   return {
-    logFilePath: logsDir ? path.join(logsDir, 'execution.log') : null,
+    logFilePath: logsDir ? path.join(logsDir, logFileName) : null,
     silent,
   };
 }
@@ -53,8 +57,8 @@ function print(message: string): void {
   writeToFile(line);
 }
 
-export function initLogger(logsDir: string): void {
-  activeScope().logFilePath = path.join(logsDir, 'execution.log');
+export function initLogger(logsDir: string, logFileName = 'execution.log'): void {
+  activeScope().logFilePath = path.join(logsDir, logFileName);
 }
 
 export function logStart(message: string): void { print(`🚀 ${message}`); }

@@ -112,7 +112,11 @@ export async function processQueue(
     }
   }
 
-  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  const workerResults = await Promise.allSettled(
+    Array.from({ length: concurrency }, () => worker()),
+  );
+  const failedWorker = workerResults.find((result) => result.status === 'rejected');
+  if (failedWorker?.status === 'rejected') throw failedWorker.reason;
 
   const totalSeconds = ((Date.now() - start) / 1000).toFixed(1);
   logQueue(`\nFila processada: ${completed} job(s) em ${totalSeconds}s — ${succeeded} sucesso(s), ${failed} falha(s), ${attempts} tentativa(s).`);

@@ -1,5 +1,5 @@
 import { processQueue } from '../queue';
-import { createBrowserRuntime, runCrawler } from '../crawler';
+import { buildBrowserSessionConfig, createBrowserRuntime, runCrawler } from '../crawler';
 import { JsonFileConfigService } from '../config';
 import type { GlobalConfigService } from '../config';
 
@@ -18,7 +18,7 @@ export async function runQueueUseCase(
     throw new Error(`A concorrência deve ser menor ou igual ao máximo configurado (${config.queue.concurrency.max}).`);
   }
 
-  const runtime = await createBrowserRuntime();
+  const runtime = await createBrowserRuntime(buildBrowserSessionConfig(config));
 
   try {
     await processQueue(

@@ -149,6 +149,64 @@ describe('createBrowserRuntime', () => {
     expect(mockBrowser.close).not.toHaveBeenCalled();
   });
 
+  it('compartilha o lançamento inicial entre jobs simultâneos', async () => {
+    const { chromium } = await import('patchright');
+    let resolveLaunch!: (browser: Awaited<ReturnType<typeof chromium.launch>>) => void;
+    vi.mocked(chromium.launch).mockImplementationOnce(() => new Promise((resolve) => {
+      resolveLaunch = resolve;
+    }));
+    const runtime = await createBrowserRuntime();
+
+    const firstJob = runtime.runInIsolatedContext(async () => undefined);
+    const secondJob = runtime.runInIsolatedContext(async () => undefined);
+
+    expect(chromium.launch).toHaveBeenCalledOnce();
+    resolveLaunch(mockBrowser as unknown as Awaited<ReturnType<typeof chromium.launch>>);
+    await Promise.all([firstJob, secondJob]);
+  });
+
+  it('preserva o browser substituto quando uma falha antiga chega atrasada', async () => {
+    const { chromium } = await import('patchright');
+    const browserA = {
+      ...mockBrowser,
+      newContext: vi.fn().mockResolvedValue(mockContext),
+      close: vi.fn().mockResolvedValue(undefined),
+      isConnected: vi.fn().mockReturnValue(true),
+    };
+    const browserB = {
+      ...mockBrowser,
+      newContext: vi.fn().mockResolvedValue(mockContext),
+      close: vi.fn().mockResolvedValue(undefined),
+      isConnected: vi.fn().mockReturnValue(true),
+    };
+    vi.mocked(chromium.launch)
+      .mockResolvedValueOnce(browserA as unknown as Awaited<ReturnType<typeof chromium.launch>>)
+      .mockResolvedValueOnce(browserB as unknown as Awaited<ReturnType<typeof chromium.launch>>);
+    const runtime = await createBrowserRuntime();
+    let rejectFirstJob!: (error: Error) => void;
+    let startFirstJob!: () => void;
+    const firstJobFailure = new Promise<void>((_resolve, reject) => {
+      rejectFirstJob = reject;
+    });
+    const firstJobStarted = new Promise<void>((resolve) => {
+      startFirstJob = resolve;
+    });
+
+    const firstJob = runtime.runInIsolatedContext(() => {
+      startFirstJob();
+      return firstJobFailure;
+    });
+    await firstJobStarted;
+    browserA.isConnected.mockReturnValue(false);
+    await runtime.runInIsolatedContext(async () => undefined);
+    rejectFirstJob(new Error('falha no browser antigo'));
+    await expect(firstJob).rejects.toThrow('falha no browser antigo');
+    await runtime.runInIsolatedContext(async () => undefined);
+
+    expect(chromium.launch).toHaveBeenCalledTimes(2);
+    expect(browserB.newContext).toHaveBeenCalledTimes(2);
+  });
+
   it('fecha contexto e browser relançado após desconexão', async () => {
     const runtime = await createBrowserRuntime();
     await runtime.runInIsolatedContext(async () => undefined);

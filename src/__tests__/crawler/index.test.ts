@@ -8,7 +8,8 @@ import { extractMetadata, parseSite } from '../../parser';
 import { buildSiteManifest, saveSiteManifest } from '../../manifest-builder';
 import { extractBranding } from '../../branding-extractor';
 import { extractContacts } from '../../contact-extractor';
-import { runCrawler } from '../../crawler/index';
+import { buildBrowserSessionConfig, runCrawler } from '../../crawler/index';
+import { createLoggerScope, initLogger } from '../../logger';
 import type { BrowserRuntime } from '../../crawler/browser';
 import { detectChallenge } from '../../crawler/anti-bot/challenge-detector';
 import { recordDomainAttempt, recordDomainBlock } from '../../filesystem';
@@ -491,6 +492,27 @@ describe('runCrawler', () => {
   it('cria um BrowserRuntime quando nenhum runtime é fornecido', async () => {
     await runDefaultCrawler();
     expect(createBrowserRuntime).toHaveBeenCalledOnce();
+    expect(createLoggerScope).toHaveBeenCalledWith(
+      '/logs',
+      false,
+      expect.stringMatching(/^execution-.+\.log$/),
+    );
+    expect(initLogger).toHaveBeenCalledWith('/logs', expect.stringMatching(/^execution-.+\.log$/));
+  });
+
+  it('mapeia as opções do browser e respeita os gates anti-bot', async () => {
+    const config = await mockConfigService.read();
+    config.browser.antiBot.stealth = false;
+
+    expect(buildBrowserSessionConfig(config)).toEqual({
+      headless: false,
+      slowMoMs: 0,
+      antiBot: {
+        enabled: false,
+        rotateFingerprint: true,
+        fingerprints: [],
+      },
+    });
   });
 
   it('usa runtime fornecido sem fechá-lo', async () => {

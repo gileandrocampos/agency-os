@@ -17,7 +17,7 @@ Função pública exportada. Pode receber configuração injetada e um `BrowserR
 
 ```
 1. buildConfig(rawUrl)       — valida URL, extrai domínio, gera timestamp, monta paths
-2. setupSession(config)      — cria diretórios, inicializa logger
+2. setupSession(config)      — cria diretórios, inicializa logger em arquivo exclusivo da sessão
 3. logStart / logUrl / logDir
 4. executeCrawl(config)
      a. runtime.runInIsolatedContext()
@@ -45,6 +45,7 @@ Configuração em `config.json` (`browser.antiBot`):
 - `blockMetrics`: persistência de tentativas e bloqueios por domínio
 
 As métricas por domínio são persistidas em `logs/block-metrics.json` (ou no arquivo configurado), com tentativas, bloqueios, timestamps e tipo do challenge.
+Os logs de execução são gravados em arquivos exclusivos por sessão dentro de `logs/`; as métricas por domínio permanecem agregadas no diretório global de logs.
 
 ### `CrawlerResult`
 

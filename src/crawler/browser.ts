@@ -111,19 +111,36 @@ export async function createBrowserRuntime(
   config: BrowserSessionConfig = DEFAULT_BROWSER_CONFIG,
 ): Promise<BrowserRuntime> {
   let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
+  let browserPromise: Promise<Awaited<ReturnType<typeof chromium.launch>>> | null = null;
 
   async function ensureBrowser(): Promise<Awaited<ReturnType<typeof chromium.launch>>> {
     if (browser !== null && isBrowserConnected(browser)) {
       return browser;
     }
-    if (browser !== null) {
-      await closeBrowserSafely(browser);
+    if (browserPromise !== null) return browserPromise;
+
+    const previousBrowser = browser;
+    browser = null;
+    const launchPromise = (async () => {
+      if (previousBrowser !== null) {
+        await closeBrowserSafely(previousBrowser);
+      }
+      const launchedBrowser = await chromium.launch({
+        headless: config.headless,
+        slowMo: config.slowMoMs,
+      });
+      browser = launchedBrowser;
+      return launchedBrowser;
+    })();
+    browserPromise = launchPromise;
+
+    try {
+      return await launchPromise;
+    } finally {
+      if (browserPromise === launchPromise) {
+        browserPromise = null;
+      }
     }
-    browser = await chromium.launch({
-      headless: config.headless,
-      slowMo: config.slowMoMs,
-    });
-    return browser;
   }
 
   async function runInIsolatedContext<T>(task: (page: Page) => Promise<T>): Promise<T> {
@@ -136,7 +153,7 @@ export async function createBrowserRuntime(
       assertBrowserPageContract(page);
       return await task(page);
     } catch (error) {
-      if (!isBrowserConnected(activeBrowser)) {
+      if (browser === activeBrowser && !isBrowserConnected(activeBrowser)) {
         browser = null;
       }
       throw error;
@@ -148,9 +165,17 @@ export async function createBrowserRuntime(
   }
 
   async function close(): Promise<void> {
-    if (browser !== null) {
-      await closeBrowserSafely(browser);
+    let activeBrowser = browser;
+    if (browserPromise !== null) {
+      try {
+        activeBrowser = await browserPromise;
+      } catch {
+        activeBrowser = browser;
+      }
+    }
+    if (activeBrowser !== null && browser === activeBrowser) {
       browser = null;
+      await closeBrowserSafely(activeBrowser);
     }
   }
 

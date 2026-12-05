@@ -1,7 +1,12 @@
 import * as fs from 'node:fs/promises';
 import * as http from 'node:http';
 import * as path from 'node:path';
-import { executeComparativeBenchmark } from '../src/application/baseline-benchmark';
+import {
+  executeComparativeBenchmark,
+  parseBenchmarkArgs as parseArguments,
+} from '../src/application/baseline-benchmark';
+
+export { parseBenchmarkArgs } from '../src/application/baseline-benchmark';
 
 export interface BenchmarkDataset {
   version: number;
@@ -43,26 +48,6 @@ function parsePositiveInteger(input: string | undefined, fallback: number, name:
     throw new Error(`${name} deve ser um inteiro maior ou igual a 1.`);
   }
   return value;
-}
-
-function parseLatency(input: string | undefined): number {
-  if (input === undefined) return -1;
-  const value = Number(input);
-  if (!Number.isInteger(value) || value < 0) {
-    throw new Error('--latency-ms deve ser um inteiro maior ou igual a 0.');
-  }
-  return value;
-}
-
-export function parseBenchmarkArgs(argv: string[]): { latencyMs: number; runs: number; output: string } {
-  const options = new Map<string, string>();
-  for (let index = 0; index < argv.length; index += 2) {
-    if (argv[index]?.startsWith('--')) options.set(argv[index], argv[index + 1]);
-  }
-  const latencyMs = parseLatency(options.get('--latency-ms'));
-  const runs = parsePositiveInteger(options.get('--runs'), 3, '--runs');
-  const output = options.get('--output') ?? 'output/baseline-benchmark.json';
-  return { latencyMs, runs, output };
 }
 
 function listen(server: http.Server): Promise<number> {
@@ -154,7 +139,7 @@ export async function executeBaselineBenchmark(
 
 async function main(): Promise<void> {
   const projectRoot = path.resolve(__dirname, '..');
-  const options = parseBenchmarkArgs(process.argv.slice(2));
+  const options = parseArguments(process.argv.slice(2));
   const compare = process.argv.slice(2).includes('--compare');
   const concurrencyArg = process.argv.slice(2).find((item, index, argv) => item === '--concurrency' && argv[index + 1]);
   const concurrencyIndex = concurrencyArg ? process.argv.slice(2).indexOf('--concurrency') : -1;
