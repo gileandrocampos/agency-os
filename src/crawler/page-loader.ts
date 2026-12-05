@@ -7,6 +7,12 @@ export class NavigationBlockedError extends Error {
   }
 }
 
+export class HttpResponseBlockedError extends Error {
+  constructor(readonly status: number) {
+    super(`Navegação bloqueada: resposta HTTP ${status}`);
+  }
+}
+
 export async function loadPage(
   page: Page,
   url: string,
@@ -24,8 +30,15 @@ export async function loadPage(
     await beforeNavigationDelay();
   }
 
-  await page.goto(url, {
+  const response = await page.goto(url, {
     waitUntil: 'networkidle',
     timeout: 30000,
   });
+
+  const status = response && typeof response.status === 'function'
+    ? response.status()
+    : null;
+  if (status === 403 || status === 429) {
+    throw new HttpResponseBlockedError(status);
+  }
 }

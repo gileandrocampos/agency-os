@@ -75,7 +75,7 @@ describe('PagePreparationService', () => {
   it('passa scrollDelay e maxScrollSteps para ScrollActivator', () => {
     const config = { ...DEFAULT_PREPARATION_CONFIG, scrollDelay: 500, maxScrollSteps: 10 };
     new PagePreparationService(config);
-    expect(ScrollActivator).toHaveBeenCalledWith(500, 10, undefined);
+    expect(ScrollActivator).toHaveBeenCalledWith(500, 10, undefined, 30000);
   });
 
   it('injeta callback de delay nos handlers interativos', () => {
@@ -88,6 +88,7 @@ describe('PagePreparationService', () => {
       DEFAULT_PREPARATION_CONFIG.scrollDelay,
       DEFAULT_PREPARATION_CONFIG.maxScrollSteps,
       beforeInteractionDelay,
+      DEFAULT_PREPARATION_CONFIG.maxScrollTimeMs,
     );
   });
 

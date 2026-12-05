@@ -1,4 +1,6 @@
 import { logRetry } from '../logger';
+import { HttpResponseBlockedError } from './page-loader';
+import { NavigationBlockedError } from './page-loader';
 
 export interface RetryOptions {
   maxAttempts: number;
@@ -17,6 +19,8 @@ const RETRYABLE_PATTERNS = [
 
 export function isRetryableError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
+  if (error instanceof HttpResponseBlockedError) return false;
+  if (error instanceof NavigationBlockedError) return false;
   return RETRYABLE_PATTERNS.some((pattern) => pattern.test(error.message));
 }
 

@@ -70,4 +70,22 @@ describe('loadPage', () => {
     )).rejects.toBeInstanceOf(NavigationBlockedError);
     expect(page.goto).not.toHaveBeenCalled();
   });
+
+  it('bloqueia 403 sem permitir retry automático', async () => {
+    const page = makeMockPage();
+    page.goto.mockResolvedValue({ status: () => 403 });
+
+    await expect(loadPage(page as Page, 'https://example.com')).rejects.toThrow(
+      'Navegação bloqueada: resposta HTTP 403',
+    );
+  });
+
+  it('bloqueia 429 sem permitir retry automático', async () => {
+    const page = makeMockPage();
+    page.goto.mockResolvedValue({ status: () => 429 });
+
+    await expect(loadPage(page as Page, 'https://example.com')).rejects.toThrow(
+      'Navegação bloqueada: resposta HTTP 429',
+    );
+  });
 });

@@ -53,4 +53,14 @@ describe('ScrollActivator', () => {
 
     expect(beforeScrollDelay).toHaveBeenCalledTimes(2);
   });
+
+  it('limita os passos pelo tempo máximo de scroll', async () => {
+    const beforeScrollDelay = vi.fn().mockResolvedValue(20);
+    const activator = new ScrollActivator(20, 10, beforeScrollDelay, 25);
+
+    const result = await activator.run(makePageMock(5000, 500));
+
+    expect(result.success).toBe(true);
+    expect(result.detail).toMatch(/^Scrolled \d steps$/);
+  });
 });

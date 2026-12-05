@@ -25,6 +25,7 @@ import { loadPage } from './page-loader';
 import { captureScreenshot } from './screenshot';
 import { saveHtml } from './html-saver';
 import { PagePreparationService } from './page-preparer';
+import { DEFAULT_PREPARATION_CONFIG } from '../types/preparation';
 import { withRetry } from './retry';
 import { extractMetadata, parseSite } from '../parser';
 import { extractBranding } from '../branding-extractor';
@@ -59,6 +60,11 @@ interface AntiBotRuntimeConfig {
 interface CrawlerExecutionOptions {
   headless: boolean;
   slowMoMs: number;
+  compliance?: {
+    maxPages: number;
+    maxScrollSteps: number;
+    maxScrollTimeMs: number;
+  };
   antiBot: AntiBotRuntimeConfig;
 }
 
@@ -104,7 +110,24 @@ async function maybeDetectChallenge(
   if (executionOptions.antiBot.blockMetrics.enabled) {
     safeRecordDomainBlock(config, challenge.type, executionOptions);
   }
+  if (!executionOptions.headless) {
+    await waitForManualChallengeResolution(page, executionOptions);
+  }
   return true;
+}
+
+async function waitForManualChallengeResolution(
+  page: Page,
+  executionOptions: CrawlerExecutionOptions,
+): Promise<void> {
+  logError('Captcha aguardando resolução manual no modo visível');
+  while (await detectChallenge(page, executionOptions.antiBot.challengeDetection) !== null) {
+    if (typeof page.waitForTimeout === 'function') {
+      await page.waitForTimeout(1000);
+    } else {
+      return;
+    }
+  }
 }
 
 async function captureArtifacts(page: Page, config: CrawlerConfig): Promise<SessionArtifacts> {
@@ -151,7 +174,14 @@ async function executeCrawl(
   }
 
   const delayBeforeAction = createHumanizedDelay(executionOptions.antiBot.humanizedDelay);
-  const preparer = new PagePreparationService(undefined, undefined, delayBeforeAction);
+  const preparationConfig = executionOptions.compliance
+    ? {
+      ...DEFAULT_PREPARATION_CONFIG,
+      maxScrollSteps: executionOptions.compliance.maxScrollSteps,
+      maxScrollTimeMs: executionOptions.compliance.maxScrollTimeMs,
+    }
+    : undefined;
+  const preparer = new PagePreparationService(preparationConfig, undefined, delayBeforeAction);
 
   if (requestPolicy !== undefined) {
     const navigationDecision = await requestPolicy.evaluateRequest(new URL(config.url));
@@ -266,9 +296,17 @@ function buildExecutionOptions(globalConfig: GlobalConfig): CrawlerExecutionOpti
   const antiBot = globalConfig.browser.antiBot;
   const isEnabled = antiBot.enabled;
   const browserConfig = buildBrowserSessionConfig(globalConfig);
+  const compliance = globalConfig.compliance;
 
   return {
     ...browserConfig,
+    compliance: compliance
+      ? {
+        maxPages: compliance.maxPages,
+        maxScrollSteps: compliance.maxScrollSteps,
+        maxScrollTimeMs: compliance.maxScrollTimeMs,
+      }
+      : undefined,
     antiBot: {
       ...browserConfig.antiBot,
       humanizedDelay: {
