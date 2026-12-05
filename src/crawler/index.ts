@@ -122,7 +122,7 @@ async function waitForManualChallengeResolution(
   page: Page,
   executionOptions: CrawlerExecutionOptions,
 ): Promise<void> {
-  logError('Captcha aguardando resolução manual no modo visível');
+  logError('Bloqueio anti-bot aguardando resolução manual no modo visível');
   while (await detectChallenge(page, executionOptions.antiBot.challengeDetection) !== null) {
     if (typeof page.waitForTimeout === 'function') {
       await page.waitForTimeout(1000);

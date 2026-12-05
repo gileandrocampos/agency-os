@@ -45,6 +45,10 @@ Configuração em `config.json` (`browser.antiBot`):
 - `challengeDetection`: padrões usados para identificar bloqueios ou CAPTCHA
 - `blockMetrics`: persistência de tentativas e bloqueios por domínio
 
+A detecção de challenges no HTML exige marcadores fortes da página de bloqueio.
+Menções comuns ao provedor, scripts do CDN e widgets CAPTCHA embutidos em páginas
+navegáveis não são tratados como bloqueio.
+
 As métricas por domínio são persistidas em `logs/block-metrics.json` (ou no arquivo configurado), com tentativas, bloqueios, timestamps e tipo do challenge.
 Os logs de execução são gravados em arquivos exclusivos por sessão dentro de `logs/`; as métricas por domínio permanecem agregadas no diretório global de logs.
 
