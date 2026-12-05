@@ -62,6 +62,10 @@ Incrementa `attempts`. Se `attempts < max_attempts`, o job volta para `pending` 
 
 Lança `Error` se o `id` não existir.
 
+### `markBlocked(id: string, errorMessage: string): void`
+
+Marca o job como `blocked`, incrementa `attempts` e persiste a mensagem. Bloqueios de compliance (robots, 403, 429 ou CAPTCHA/challenge) não são enviados a retry automático.
+
 ---
 
 ### `recoverRunningJobs(): number`
@@ -97,7 +101,8 @@ Por padrão usa o executor de crawler e processa a fila com concorrência 1. `op
 1. Recupera jobs `running` com lease expirado via `recoverRunningJobs()`.
 2. Conta os pendentes com `countPending()`.
 3. Cada worker chama atomicamente `claimNextPending()` até não haver jobs disponíveis.
-4. Executa o job, renovando o lease, e chama `markDone()` ou `markFailed()`.
+4. Executa o job, renovando o lease, e chama `markDone()`, `markFailed()` ou `markBlocked()`.
+   Se o crawler retornar `null` ou um erro marcado como bloqueio de compliance, o consumer usa `blocked` sem consumir retry.
 5. Aguarda todos os workers terminarem antes de propagar uma falha de worker.
 6. Exibe resumo final via `logQueue()`.
 

@@ -41,9 +41,10 @@ Arquivo: `src/crawler/page-preparer/scroll-activator.ts`
 
 Rola a página de cima a baixo em passos para ativar conteúdo com lazy load (imagens, seções, componentes). Após percorrer toda a página, volta ao topo para garantir que o screenshot inicial capture o estado correto do início da página.
 
-**Construtor:** `new ScrollActivator(scrollDelay: number, maxScrollSteps: number)`
+**Construtor:** `new ScrollActivator(scrollDelay: number, maxScrollSteps: number, beforeScrollDelay?, maxScrollTimeMs = 30000)`
 
 | Parâmetro       | Origem na config          | Descrição                                  |
 |-----------------|---------------------------|--------------------------------------------|
 | `scrollDelay`   | `config.scrollDelay`      | ms de espera entre cada passo de scroll    |
 | `maxScrollSteps`| `config.maxScrollSteps`   | Limite de passos para evitar loop infinito |
+| `maxScrollTimeMs` | `config.maxScrollTimeMs` | Tempo máximo total antes de interromper o scroll |

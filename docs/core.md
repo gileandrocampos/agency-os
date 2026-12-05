@@ -16,6 +16,7 @@
 - `LoggerScope` fornece `logFilePath` e `silent` por contexto assíncrono; `createLoggerScope` e `withLoggerScope` isolam logs e não dependem de flip global do silêncio.
 - `src/types/index.ts` concentra tipos compartilhados do resultado do crawler (`CrawlerConfig`, `CrawlerResult`) e viewports padrão.
 - `src/types/preparation.ts` define o contrato de preparação de página (`PreparationConfig`, `PreparationResult`, `PreparationStep`).
+- `src/config/types.ts` define `ComplianceConfig`; o schema global impõe UA e contato identificáveis, robots, limites, bloqueio de trackers e resolução manual de CAPTCHA.
 - `src/utils/url-validator.ts` expõe `validateUrl(input)` e `extractDomain(url)`.
 - `src/utils/time.ts` expõe `generateTimestamp()` no formato `YYYY-MM-DD_HH-MM-SS`.
 - `src/filesystem/index.ts` expõe `ensureDir(dirPath)` e `buildSessionDir(outputBase, domain, timestamp, suffix?)`.
@@ -41,6 +42,8 @@
 - JSON inválido em `config.json` gera erro descritivo (`Arquivo de configuração inválido...`).
 - Valores com tipo incorreto no config geram erro com caminho do campo (`$.retry.maxAttempts`, por exemplo).
 - Chaves não previstas só são rejeitadas quando um nó do schema usar `additionalProperties: false`.
+- `compliance` usa `additionalProperties: false`; `robots.enabled`, `blockTrackers` e `captcha.manualResolve` devem permanecer `true`, e `captcha.maxConcurrency` deve ser `1`.
+- Os defaults de compliance são UA identificável, contato do repositório oficial, cache de robots por 24 horas, até 500 KiB, 5 redirects, 1000 ms de crawl delay, 20 páginas e passos de scroll e 30 segundos de scroll.
 - `validateUrl` rejeita protocolos fora de `http`/`https` e strings que não formam URL válida.
 - `extractDomain` remove apenas prefixo `www.`; outros subdomínios são preservados.
 - `initLogger` apenas define o caminho do log; o diretório é criado antes via `ensureDir(config.logsDir)` no setup do crawler e o arquivo `execution.log` é criado no primeiro `appendFileSync`.

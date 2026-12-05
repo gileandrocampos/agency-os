@@ -21,13 +21,14 @@ Função pública exportada. Pode receber configuração injetada e um `BrowserR
 3. logStart / logUrl / logDir
 4. executeCrawl(config)
      a. runtime.runInIsolatedContext()
-     b. loadPage(page, config.url)
-     c. detectChallenge(page)
+     b. aplica ComplianceRequestPolicy/robots e UA configurável antes da navegação
+     c. loadPage(page, config.url)
+     d. detectChallenge(page)
         - se detectar, registra métricas de bloqueio e encerra com `null`
-     d. PagePreparationService.prepare(page)
-     e. captura screenshots, salva HTML e mantém artefatos
-     f. context.close() ao sair do contexto isolado
-     g. browser é relançado se desconectar e fechado pela entidade que criou o runtime
+     e. PagePreparationService.prepare(page), respeitando limites de páginas e scroll da compliance
+     f. captura screenshots, salva HTML e mantém artefatos
+     g. context.close() ao sair do contexto isolado
+     h. browser é relançado se desconectar e fechado pela entidade que criou o runtime
 5. logSuccess
 6. return CrawlerResult (ou `null` se challenge for detectado)
 ```
@@ -68,7 +69,8 @@ Estrutura base:
 ```json
 {
      "schemaVersion": "1.0.0",
-     "source": { "url": "...", "domain": "...", "timestamp": "...", "outputDir": "...", "artifacts": {} },
+     "source": { "url": "...", "domain": "...", "timestamp": "...", "outputDir": "...", "userAgent": "...", "artifacts": {} },
+     "compliance": { "userAgent": "...", "status": "done", "decisions": [] },
      "content": { "language": null, "headings": [], "paragraphs": [], "links": [], "navigation": {}, "images": [] },
      "analysis": { "seo": { "metadata": {}, "audit": {} }, "ux": { "audit": {} }, "performance": { "audit": {} } },
      "generators": { "designSystem": {}, "wireframes": {} },

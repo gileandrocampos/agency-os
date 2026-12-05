@@ -10,6 +10,8 @@
 - O crawler envia uma UA identificável configurada e registra a decisão por URL.
 - `robots.txt` é consultado por origem e cacheado até o TTL configurado.
 - Navegações e subrecursos externos elegíveis seguem a mesma política; trackers analytics são bloqueados.
+- Respostas 4xx de `robots.txt`, exceto respostas 5xx, usam fallback permitido; 5xx, rede indisponível, arquivo acima do limite ou redirect excessivo bloqueiam a origem.
+- Exceções de domínio exigem domínio e motivo explícitos na configuração.
 - Limites de páginas, scroll e tempo evitam sessões excessivas.
 - Respostas 403 e 429 encerram a execução como `blocked`, sem retry.
 - CAPTCHA aguarda resolução manual apenas em execução visível e com concorrência limitada.

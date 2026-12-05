@@ -8,6 +8,7 @@
 Documentação dos módulos que compõem o núcleo de execução do crawler, exceto o `page-preparer` (documentado em [../page-preparation/README.md](../page-preparation/README.md)).
 
 Inclui também a camada anti-bot baseada em `Patchright`, rotação de fingerprint por sessão, delay humanizado e detecção de challenge.
+A política de compliance pode usar a UA configurável para todos os requests, validar robots.txt e abortar trackers externos ou navegações bloqueadas.
 
 ---
 
@@ -35,7 +36,7 @@ Cria e gerencia a sessão de browser (Patchright + contexto + página). Encapsul
 
 O browser é criado sob demanda no primeiro contexto. Se desconectar, o runtime o fecha e relança antes do próximo contexto.
 
-### `createBrowserSession(config): Promise<BrowserSession>`
+### `createBrowserSession(config, requestPolicy?): Promise<BrowserSession>`
 
 Lança o Chromium com opções de `headless` e `slowMo`, cria contexto e página, e aplica fingerprint de sessão quando habilitado:
 
@@ -44,6 +45,8 @@ Lança o Chromium com opções de `headless` e `slowMo`, cria contexto e página
 - `locale`
 - `Accept-Language` e outros headers
 - `isMobile`, `hasTouch` e `deviceScaleFactor`
+- A UA de compliance prevalece sobre o fingerprint configurado.
+- Quando `requestPolicy` é informado, `context.route('**/*')` avalia requests HTTP(S) elegíveis e aborta trackers ou URLs negados por robots.
 
 ### `createBrowserRuntime(config?): Promise<BrowserRuntime>`
 
@@ -55,7 +58,7 @@ Cria um runtime reutilizável para vários jobs. Quem cria o runtime é respons�
 
 Arquivo: `src/crawler/page-loader.ts`
 
-### `loadPage(page: Page, url: string, beforeNavigationDelay?): Promise<void>`
+### `loadPage(page: Page, url: string, beforeNavigationDelay?, requestPolicy?): Promise<void>`
 
 Navega para a URL usando `page.goto()` com:
 
@@ -65,6 +68,7 @@ Navega para a URL usando `page.goto()` com:
 | `timeout`    | `30000` ms     | Evita travar indefinidamente em sites lentos        |
 
 Quando configurado, executa um delay humanizado antes de navegar.
+Antes da navegação, `requestPolicy` pode bloquear a URL por robots ou exceção. Respostas `403` e `429` lançam `HttpResponseBlockedError`, que não é retentável.
 
 ---
 

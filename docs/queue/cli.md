@@ -9,7 +9,7 @@
 |--------------------------------------|----------------------------------------|
 | `queue:add [--priority] [--max-attempts] <urls...>` | Enfileira URLs com prioridade e tentativas |
 | `queue:run [--concurrency <number>]` | Processa todos os jobs pendentes com concorrência configurada |
-| `queue:list [-s <status>]`           | Lista os jobs (com filtro opcional)    |
+| `queue:list [-s <status>]`           | Lista os jobs; aceita `pending`, `running`, `done`, `failed` ou `blocked` |
 | `queue:status <url>`                 | Exibe o detalhe de um job pela URL     |
 | `queue:retry <url>`                  | Reencaminha um job `failed` para `pending` |
 
@@ -43,6 +43,9 @@ markFailed(id, msg)
   └─ attempts + 1 < max_attempts?
        ├─ sim → status = 'pending'   (pode ser reprocessado na execução atual ou no próximo queue:run)
        └─ não → status = 'failed'    (encerrado com erro)
+
+markBlocked(id, msg)
+  └─ status = 'blocked' (sem retry automático)
 ```
 
 ## Benchmark
