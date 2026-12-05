@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createBrowserSession } from '../../crawler/browser';
+import { createBrowserRuntime } from '../../crawler/browser';
 import { loadPage } from '../../crawler/page-loader';
 import { captureScreenshot } from '../../crawler/screenshot';
 import { saveHtml } from '../../crawler/html-saver';
@@ -8,24 +8,23 @@ import { extractMetadata, parseSite } from '../../parser';
 import { buildSiteManifest, saveSiteManifest } from '../../manifest-builder';
 import { extractBranding } from '../../branding-extractor';
 import { extractContacts } from '../../contact-extractor';
-import { runCrawler } from '../../crawler/index';
+import { buildBrowserSessionConfig, runCrawler } from '../../crawler/index';
+import { createLoggerScope, initLogger } from '../../logger';
+import type { BrowserRuntime } from '../../crawler/browser';
 import { detectChallenge } from '../../crawler/anti-bot/challenge-detector';
 import { recordDomainAttempt, recordDomainBlock } from '../../filesystem';
 
 const {
-  mockClose,
   mockPage,
-  mockSession,
   mockParsedSite,
   mockMetadata,
   mockSiteManifest,
   mockBranding,
   mockContacts,
   mockConfigService,
+  mockRuntime,
 } = vi.hoisted(() => {
-  const mockClose = vi.fn().mockResolvedValue(undefined);
   const mockPage = { content: vi.fn().mockResolvedValue('<html></html>') };
-  const mockSession = { page: mockPage, close: mockClose };
   const mockParsedSite = {
     title: 'Test',
     description: null,
@@ -213,21 +212,24 @@ const {
     }),
     write: vi.fn(),
   };
+  const mockRuntime = {
+    runInIsolatedContext: vi.fn(async (task: (page: typeof mockPage) => Promise<unknown>) => task(mockPage)),
+    close: vi.fn().mockResolvedValue(undefined),
+  };
   return {
-    mockClose,
     mockPage,
-    mockSession,
     mockParsedSite,
     mockMetadata,
     mockSiteManifest,
     mockBranding,
     mockContacts,
     mockConfigService,
+    mockRuntime,
   };
 });
 
 vi.mock('../../crawler/browser', () => ({
-  createBrowserSession: vi.fn().mockResolvedValue(mockSession),
+  createBrowserRuntime: vi.fn().mockResolvedValue(mockRuntime),
 }));
 
 vi.mock('../../crawler/page-loader', () => ({
@@ -280,6 +282,8 @@ vi.mock('../../logger', () => ({
   logPrepare: vi.fn(),
   logError: vi.fn(),
   logRetry: vi.fn(),
+  createLoggerScope: vi.fn().mockReturnValue({ logFilePath: '/logs/execution.log', silent: false }),
+  withLoggerScope: vi.fn().mockImplementation((_scope, task: () => Promise<unknown>) => task()),
 }));
 
 vi.mock('../../filesystem', () => ({
@@ -334,7 +338,8 @@ describe('runCrawler', () => {
       .mockResolvedValueOnce('/out/screenshot-desktop.png')
       .mockResolvedValueOnce('/out/screenshot-mobile.png');
     (saveHtml as ReturnType<typeof vi.fn>).mockResolvedValue('/out/page.html');
-    mockClose.mockResolvedValue(undefined);
+    mockRuntime.close.mockResolvedValue(undefined);
+    mockRuntime.runInIsolatedContext.mockImplementation(async (task: (page: typeof mockPage) => Promise<unknown>) => task(mockPage));
   });
 
   async function runDefaultCrawler() {
@@ -370,11 +375,6 @@ describe('runCrawler', () => {
     await runDefaultCrawler();
     expect(extractBranding).toHaveBeenCalledOnce();
     expect(extractBranding).toHaveBeenCalledWith(mockPage);
-  });
-
-  it('chama createBrowserSession', async () => {
-    await runDefaultCrawler();
-    expect(createBrowserSession).toHaveBeenCalledOnce();
   });
 
   it('chama loadPage com a URL validada', async () => {
@@ -427,11 +427,6 @@ describe('runCrawler', () => {
   it('obtém o HTML da página apenas uma vez', async () => {
     await runDefaultCrawler();
     expect(mockPage.content).toHaveBeenCalledOnce();
-  });
-
-  it('chama session.close() ao final (finally)', async () => {
-    await runDefaultCrawler();
-    expect(mockClose).toHaveBeenCalledOnce();
   });
 
   it('chama ensureDir para logsDir e outputDir', async () => {
@@ -494,13 +489,49 @@ describe('runCrawler', () => {
     await expect(runDefaultCrawler()).resolves.toBeNull();
   });
 
+  it('cria um BrowserRuntime quando nenhum runtime é fornecido', async () => {
+    await runDefaultCrawler();
+    expect(createBrowserRuntime).toHaveBeenCalledOnce();
+    expect(createLoggerScope).toHaveBeenCalledWith(
+      '/logs',
+      false,
+      expect.stringMatching(/^execution-.+\.log$/),
+    );
+    expect(initLogger).toHaveBeenCalledWith('/logs', expect.stringMatching(/^execution-.+\.log$/));
+  });
+
+  it('mapeia as opções do browser e respeita os gates anti-bot', async () => {
+    const config = await mockConfigService.read();
+    config.browser.antiBot.stealth = false;
+
+    expect(buildBrowserSessionConfig(config)).toEqual({
+      headless: false,
+      slowMoMs: 0,
+      antiBot: {
+        enabled: false,
+        rotateFingerprint: true,
+        fingerprints: [],
+      },
+    });
+  });
+
+  it('usa runtime fornecido sem fechá-lo', async () => {
+    await runCrawler('https://example.com', mockConfigService, mockRuntime as unknown as BrowserRuntime);
+
+    expect(mockRuntime.runInIsolatedContext).toHaveBeenCalledOnce();
+    expect(createBrowserRuntime).not.toHaveBeenCalled();
+    expect(mockRuntime.close).not.toHaveBeenCalled();
+  });
+
   it('lança erro se URL for inválida', async () => {
     await expect(runCrawler('nao-e-url')).rejects.toThrow(/URL inválida/);
   });
 
-  it('chama session.close() mesmo quando loadPage lança erro', async () => {
+  it('fecha runtime criado mesmo quando loadPage lança erro', async () => {
     (loadPage as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('falha'));
+
     await expect(runDefaultCrawler()).rejects.toThrow('falha');
-    expect(mockClose).toHaveBeenCalledOnce();
+
+    expect(mockRuntime.close).toHaveBeenCalledOnce();
   });
 });

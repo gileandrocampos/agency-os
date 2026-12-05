@@ -20,3 +20,17 @@ export interface Job {
   created_at: string;
   updated_at: string;
 }
+
+export interface RawJob {
+  id: string;
+  url: string;
+  company_name: string | null;
+  priority: string | null;
+  config_json: string | null;
+  status: JobStatus;
+  attempts: number;
+  max_attempts: number;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+}

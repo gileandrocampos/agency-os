@@ -12,7 +12,7 @@ Operações de sistema de arquivos usadas pelo orquestrador.
 | Função                                               | Descrição                                             |
 |------------------------------------------------------|-------------------------------------------------------|
 | `ensureDir(dirPath)`                                 | Cria diretório recursivamente (não falha se existir)  |
-| `buildSessionDir(outputBase, domain, timestamp)`     | Retorna `{outputBase}/{domain}_{timestamp}`           |
+| `buildSessionDir(outputBase, domain, timestamp, suffix?)` | Reserva diretório único em memória e verifica existência no filesystem |
 
 ## `logger/index.ts`
 
@@ -37,6 +37,8 @@ Logger stateful com escrita em console e em arquivo. Estado interno: `logFilePat
 Cada linha gravada inclui timestamp ISO 8601: `[2026-06-30T12:00:00.000Z] mensagem`.
 
 Se `initLogger` não for chamado, as mensagens ainda aparecem no console mas não são escritas em arquivo.
+
+O logger oferece `LoggerScope`, `createLoggerScope(logsDir, silent)` e `withLoggerScope(scope, task)` para isolar `logFilePath` e `silent` entre execuções concorrentes. Fora de um scope, preserva o estado global de compatibilidade.
 
 ## `utils/url-validator.ts`
 

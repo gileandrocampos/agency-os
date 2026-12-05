@@ -7,7 +7,7 @@ applyTo: "src/queue/**"
 - Preserve a semântica de status dos jobs (`pending`, `running`, `done`, `failed`).
 - Evite side-effects fora das funções de fila ao mudar estado de job.
 - Garanta atualização consistente de `attempts`, `max_attempts` e mensagem de erro.
-- Ao consumir fila, processe jobs de forma sequencial salvo decisão explícita contrária.
+- Ao consumir fila, use `claimNextPending()` por worker e limite a concorrência efetiva pela opção configurada.
 - Ao recuperar jobs interrompidos, normalize `running` para estado seguro antes de novo consumo.
 - Ao alterar ordenação/prioridade, mantenha testes cobrindo desempate e determinismo.
 - Não duplique regras de persistência no CLI; CLI só orquestra comandos.

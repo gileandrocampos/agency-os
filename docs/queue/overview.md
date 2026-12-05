@@ -13,7 +13,7 @@ Arquivo: `src/queue/`
 
 ## Visão geral
 
-O módulo `queue` implementa uma fila de crawl persistida em SQLite (`better-sqlite3`). Permite enfileirar múltiplas URLs, processar os jobs de forma sequencial e acompanhar o status de cada execução.
+O módulo `queue` implementa uma fila de crawl persistida em SQLite (`better-sqlite3`). Permite enfileirar múltiplas URLs, processar os jobs com um pool configurável de workers e acompanhar o status de cada execução.
 
 A fila é armazenada em `data/queue.db` (ignorada pelo `.gitignore`).
 
@@ -26,6 +26,7 @@ import {
   enqueue,
   list,
   getNext,
+  claimNextPending,
   markDone,
   markFailed,
   recoverRunningJobs,

@@ -11,12 +11,14 @@
 - `src/config/index.ts` exporta `JsonFileConfigService`, `GLOBAL_CONFIG_SCHEMA` e tipos de configuração.
 - `GlobalConfigService` define duas operações: `read()` e `write(config)`.
 - `GLOBAL_CONFIG_SCHEMA` define defaults para `storage.logsDir`, `storage.outputDir`, `retry.maxAttempts` e `retry.backoffMs`.
-- `src/logger/index.ts` expõe funções de log por contexto (`logStart`, `logQueue`, `logError` etc.), além de `initLogger` e `setSilent`.
+- `GLOBAL_CONFIG_SCHEMA` define também `queue.concurrency.default` (`1`) e `queue.concurrency.max` (`4`) como números inteiros validados no intervalo entre 1 e 4.
+- `src/logger/index.ts` expõe logs por contexto (`logStart`, `logQueue`, `logError`), scopes assíncronos e `setSilent` para compatibilidade.
+- `LoggerScope` fornece `logFilePath` e `silent` por contexto assíncrono; `createLoggerScope` e `withLoggerScope` isolam logs e não dependem de flip global do silêncio.
 - `src/types/index.ts` concentra tipos compartilhados do resultado do crawler (`CrawlerConfig`, `CrawlerResult`) e viewports padrão.
 - `src/types/preparation.ts` define o contrato de preparação de página (`PreparationConfig`, `PreparationResult`, `PreparationStep`).
 - `src/utils/url-validator.ts` expõe `validateUrl(input)` e `extractDomain(url)`.
 - `src/utils/time.ts` expõe `generateTimestamp()` no formato `YYYY-MM-DD_HH-MM-SS`.
-- `src/filesystem/index.ts` expõe `ensureDir(dirPath)` e `buildSessionDir(outputBase, domain, timestamp)`.
+- `src/filesystem/index.ts` expõe `ensureDir(dirPath)` e `buildSessionDir(outputBase, domain, timestamp, suffix?)`.
 
 ## Fluxo
 
@@ -30,7 +32,7 @@
 
 - Schema de configuração aceita propriedades adicionais (`additionalProperties: true`) nos blocos principais.
 - Normalização e validação são separadas (`normalizeWithSchema` e `validateWithSchema`).
-- `logger` usa API funcional (sem classe), com estado de módulo encapsulado.
+- `logger` usa AsyncLocalStorage para estado por execução concorrente e mantém estado global apenas como fallback de compatibilidade.
 - `logQueue` ignora modo silencioso para garantir visibilidade de processamento de fila.
 - Tipos de preparação foram centralizados em `src/types/preparation.ts` para reuso entre implementação e testes.
 

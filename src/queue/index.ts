@@ -2,6 +2,7 @@ export {
 	enqueue,
 	list,
 	getNext,
+	claimNextPending,
 	markDone,
 	markFailed,
 	recoverRunningJobs,
@@ -12,4 +13,4 @@ export {
 export { processQueue } from './consumer';
 export type { EnqueueInput, EnqueueResult } from './queue';
 export type { QueueJobExecutor } from './consumer';
-export type { CrawlJobConfig, Job, JobPriority, JobStatus } from './types';
+export type { CrawlJobConfig, Job, JobPriority, JobStatus, RawJob } from './types';

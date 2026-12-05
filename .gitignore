@@ -9,6 +9,9 @@ output/
 
 # Queue Storage
 data/
+!data/
+data/*
+!data/baseline-benchmark.dataset.json
 
 # Logs
 logs/

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "latencyMs": 25,
+  "paths": [
+    "/",
+    "/about",
+    "/services",
+    "/contact",
+    "/privacy"
+  ]
+}

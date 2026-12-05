@@ -1,7 +1,7 @@
 > **Resumo**
-> Este módulo implementa uma fila persistente de jobs para processamento sequencial de crawls.
-> Entradas: URLs e metadados opcionais de empresa, prioridade e configurações específicas por job.
-> Saídas: processamento, retries, status e persistência em SQLite em `data/queue.db`.
+> Este módulo implementa uma fila persistente de jobs para processamento concorrente de crawls.
+> Entradas: URLs, metadados opcionais, prioridade e configuração de concorrência.
+> Saídas: processamento paralelo, retries, status, persistência SQLite em `data/queue.db` e relatórios de benchmark.
 > Dependências: `src/queue/**`, `src/logger/**`, `src/types/**` e a execução do crawler via `safe-queue`.
 > Código: `src/queue/**`.
 

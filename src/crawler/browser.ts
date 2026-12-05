@@ -101,3 +101,96 @@ function buildContextOptions(config: BrowserSessionConfig): Record<string, unkno
     extraHTTPHeaders: fingerprint.extraHeaders,
   };
 }
+
+export interface BrowserRuntime {
+  runInIsolatedContext<T>(task: (page: Page) => Promise<T>): Promise<T>;
+  close(): Promise<void>;
+}
+
+export async function createBrowserRuntime(
+  config: BrowserSessionConfig = DEFAULT_BROWSER_CONFIG,
+): Promise<BrowserRuntime> {
+  let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
+  let browserPromise: Promise<Awaited<ReturnType<typeof chromium.launch>>> | null = null;
+
+  async function ensureBrowser(): Promise<Awaited<ReturnType<typeof chromium.launch>>> {
+    if (browser !== null && isBrowserConnected(browser)) {
+      return browser;
+    }
+    if (browserPromise !== null) return browserPromise;
+
+    const previousBrowser = browser;
+    browser = null;
+    const launchPromise = (async () => {
+      if (previousBrowser !== null) {
+        await closeBrowserSafely(previousBrowser);
+      }
+      const launchedBrowser = await chromium.launch({
+        headless: config.headless,
+        slowMo: config.slowMoMs,
+      });
+      browser = launchedBrowser;
+      return launchedBrowser;
+    })();
+    browserPromise = launchPromise;
+
+    try {
+      return await launchPromise;
+    } finally {
+      if (browserPromise === launchPromise) {
+        browserPromise = null;
+      }
+    }
+  }
+
+  async function runInIsolatedContext<T>(task: (page: Page) => Promise<T>): Promise<T> {
+    const activeBrowser = await ensureBrowser();
+    let context: Awaited<ReturnType<typeof activeBrowser.newContext>> | null = null;
+
+    try {
+      context = await activeBrowser.newContext(buildContextOptions(config));
+      const page = await context.newPage();
+      assertBrowserPageContract(page);
+      return await task(page);
+    } catch (error) {
+      if (browser === activeBrowser && !isBrowserConnected(activeBrowser)) {
+        browser = null;
+      }
+      throw error;
+    } finally {
+      if (context !== null) {
+        await context.close();
+      }
+    }
+  }
+
+  async function close(): Promise<void> {
+    let activeBrowser = browser;
+    if (browserPromise !== null) {
+      try {
+        activeBrowser = await browserPromise;
+      } catch {
+        activeBrowser = browser;
+      }
+    }
+    if (activeBrowser !== null && browser === activeBrowser) {
+      browser = null;
+      await closeBrowserSafely(activeBrowser);
+    }
+  }
+
+  return { runInIsolatedContext, close };
+}
+
+function isBrowserConnected(browser: Awaited<ReturnType<typeof chromium.launch>>): boolean {
+  const candidate = browser as unknown as { isConnected?: () => boolean };
+  return candidate.isConnected === undefined || candidate.isConnected();
+}
+
+async function closeBrowserSafely(browser: Awaited<ReturnType<typeof chromium.launch>>): Promise<void> {
+  try {
+    await browser.close();
+  } catch {
+    // Browser already disconnected: no retry should block runtime cleanup.
+  }
+}

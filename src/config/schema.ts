@@ -8,6 +8,10 @@ export interface ConfigSchemaNode {
   properties?: Record<string, ConfigSchemaNode>;
   items?: ConfigSchemaNode;
   additionalProperties?: boolean;
+  minimum?: number;
+  maximum?: number;
+  integer?: boolean;
+  validate?: (value: JsonValue) => string | null;
 }
 
 const DEFAULT_FINGERPRINTS: JsonValue[] = [
@@ -209,6 +213,39 @@ export const GLOBAL_CONFIG_SCHEMA: ConfigSchemaNode = {
       properties: {
         maxAttempts: { type: 'number', defaultValue: 3 },
         backoffMs: { type: 'number', defaultValue: 1000 },
+      },
+    },
+    queue: {
+      type: 'object',
+      additionalProperties: true,
+      validate: (value) => {
+        if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+          return null;
+        }
+        const concurrency = value.concurrency;
+        if (typeof concurrency !== 'object' || concurrency === null || Array.isArray(concurrency)) {
+          return null;
+        }
+        const defaultValue = concurrency.default;
+        const maxValue = concurrency.max;
+        if (
+          typeof defaultValue === 'number' &&
+          typeof maxValue === 'number' &&
+          defaultValue > maxValue
+        ) {
+          return 'default não pode ser maior que max';
+        }
+        return null;
+      },
+      properties: {
+        concurrency: {
+          type: 'object',
+          additionalProperties: true,
+          properties: {
+            default: { type: 'number', defaultValue: 1, minimum: 1, maximum: 4, integer: true },
+            max: { type: 'number', defaultValue: 4, minimum: 1, maximum: 4, integer: true },
+          },
+        },
       },
     },
   },

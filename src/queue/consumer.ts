@@ -1,5 +1,5 @@
 import {
-  getNext,
+  claimNextPending,
   markDone,
   markFailed,
   countPending,
@@ -8,7 +8,7 @@ import {
   RUNNING_JOB_LEASE_MS,
 } from './queue';
 import { runCrawler } from '../crawler';
-import { setSilent, logQueue } from '../logger';
+import { logQueue } from '../logger';
 import type { Job } from './types';
 
 export interface QueueJobExecutor {
@@ -68,6 +68,7 @@ async function processJob(
 
 export async function processQueue(
   executor: QueueJobExecutor | ((url: string) => Promise<unknown>) = new CrawlerQueueExecutor(),
+  options: { concurrency?: number } = {},
 ): Promise<void> {
   const recoveredJobs = recoverRunningJobs();
   if (recoveredJobs > 0) {
@@ -80,23 +81,25 @@ export async function processQueue(
     return;
   }
 
-  setSilent(true);
+  const requestedConcurrency = options.concurrency ?? 1;
+  const concurrency = Number.isFinite(requestedConcurrency)
+    ? Math.max(1, Math.floor(requestedConcurrency))
+    : 1;
   let attempts = 0;
   let completed = 0;
   let succeeded = 0;
   let failed = 0;
   const start = Date.now();
 
-  try {
-    let job = getNext();
-    while (job) {
+  async function worker(): Promise<void> {
+    while (true) {
+      const job = claimNextPending();
+      if (!job) return;
+
       attempts++;
       const result = await processJob(executor, job);
 
-      if (result.outcome === 'retry') {
-        job = getNext();
-        continue;
-      }
+      if (result.outcome === 'retry') continue;
 
       completed++;
       if (result.outcome === 'done') {
@@ -106,12 +109,14 @@ export async function processQueue(
         failed++;
         logQueue(formatResult(completed, total, job, 'failed', result.durationMs, result.reason));
       }
-
-      job = getNext();
     }
-  } finally {
-    setSilent(false);
   }
+
+  const workerResults = await Promise.allSettled(
+    Array.from({ length: concurrency }, () => worker()),
+  );
+  const failedWorker = workerResults.find((result) => result.status === 'rejected');
+  if (failedWorker?.status === 'rejected') throw failedWorker.reason;
 
   const totalSeconds = ((Date.now() - start) / 1000).toFixed(1);
   logQueue(`\nFila processada: ${completed} job(s) em ${totalSeconds}s — ${succeeded} sucesso(s), ${failed} falha(s), ${attempts} tentativa(s).`);

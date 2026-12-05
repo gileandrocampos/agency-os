@@ -22,6 +22,7 @@
 - [x] Logger com timestamps (console + arquivo)
 - [x] Script `safe-queue` com gate de testes
 - [x] Cobertura de testes ≥ 90%
+- [x] Benchmark comparativo entre execução sequencial e concorrente usando dataset local versionado
 
 ---
 

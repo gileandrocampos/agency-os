@@ -13,6 +13,7 @@ export interface CrawlerConfig {
   timestamp: string;
   outputDir: string;
   logsDir: string;
+  logFileName: string;
 }
 
 export interface CrawlerResult {

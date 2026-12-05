@@ -63,6 +63,13 @@ export function validateWithSchema(
     }
   }
 
+  if (schema.validate !== undefined) {
+    const message = schema.validate(value as JsonValue);
+    if (message !== null) {
+      issues.push({ path: currentPath, message });
+    }
+  }
+
   return issues;
 }
 
@@ -109,8 +116,30 @@ function validateScalar(value: unknown, schema: ConfigSchemaNode, currentPath: s
   }
 
   return typeof value === schema.type
-    ? []
+    ? validateNumberConstraints(value, schema, currentPath)
     : [{ path: currentPath, message: `esperado ${schema.type}, recebido ${describeType(value)}` }];
+}
+
+function validateNumberConstraints(
+  value: unknown,
+  schema: ConfigSchemaNode,
+  currentPath: string,
+): ConfigValidationIssue[] {
+  if (typeof value !== 'number') {
+    return [];
+  }
+
+  const issues: ConfigValidationIssue[] = [];
+  if (schema.integer === true && !Number.isInteger(value)) {
+    issues.push({ path: currentPath, message: 'esperado número inteiro' });
+  }
+  if (schema.minimum !== undefined && value < schema.minimum) {
+    issues.push({ path: currentPath, message: `deve ser pelo menos ${schema.minimum}` });
+  }
+  if (schema.maximum !== undefined && value > schema.maximum) {
+    issues.push({ path: currentPath, message: `deve ser no máximo ${schema.maximum}` });
+  }
+  return issues;
 }
 
 function validateArray(value: unknown, schema: ConfigSchemaNode, currentPath: string): ConfigValidationIssue[] {
