@@ -1,0 +1,180 @@
+import * as http from 'node:http';
+import { AddressInfo } from 'node:net';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DefaultRobotsClient } from '../../../crawler/compliance/robots-client';
+
+describe('DefaultRobotsClient', () => {
+  let server: http.Server;
+  let origin: string;
+  let requests: string[];
+  let robotsBody: string;
+  let robotsStatus: number;
+  let robotsHeaders: http.OutgoingHttpHeaders;
+
+  beforeEach(async () => {
+    requests = [];
+    robotsBody = '';
+    robotsStatus = 200;
+    robotsHeaders = {};
+    server = http.createServer((request, response) => {
+      requests.push(request.url ?? '');
+      if (request.url === '/robots.txt') {
+        response.writeHead(robotsStatus, robotsHeaders);
+        response.end(robotsBody);
+        return;
+      }
+      response.writeHead(200, { 'content-type': 'text/html' });
+      response.end('<html></html>');
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const address = server.address() as AddressInfo;
+    origin = `http://127.0.0.1:${address.port}`;
+  });
+
+  afterEach(async () => {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  });
+
+  function createClient(overrides: Partial<{ cacheTtlMs: number; maxBytes: number; redirectLimit: number }> = {}) {
+    return new DefaultRobotsClient({
+      userAgent: 'AgencyOS/1.0',
+      cacheTtlMs: overrides.cacheTtlMs ?? 86400000,
+      maxBytes: overrides.maxBytes ?? 512000,
+      redirectLimit: overrides.redirectLimit ?? 5,
+    });
+  }
+
+  it('bloqueia a regra disallow mais específica', async () => {
+    robotsBody = 'User-agent: *\nDisallow: /private\nAllow: /private/ajuda\n';
+    const client = createClient();
+
+    const blocked = await client.isAllowed(new URL(`${origin}/private/conta`));
+    const allowed = await client.isAllowed(new URL(`${origin}/private/ajuda/faq`));
+
+    expect(blocked).toMatchObject({ allowed: false, rule: '/private', reason: 'disallow' });
+    expect(allowed).toMatchObject({ allowed: true, rule: '/private/ajuda', reason: 'allow' });
+  });
+
+  it('interpreta wildcard e fim de linha em regras', async () => {
+    robotsBody = 'User-agent: *\nDisallow: /*.pdf$\nDisallow: /temporario/*\n';
+    const client = createClient();
+
+    await expect(client.isAllowed(new URL(`${origin}/docs/manual.pdf`))).resolves.toMatchObject({
+      allowed: false,
+      rule: '/*.pdf$',
+    });
+    await expect(client.isAllowed(new URL(`${origin}/temporario/arq.txt`))).resolves.toMatchObject({
+      allowed: false,
+      rule: '/temporario/*',
+    });
+  });
+
+  it('prefere Allow no empate de especificidade', async () => {
+    robotsBody = 'User-agent: *\nDisallow: /mesma\nAllow: /mesma\n';
+    const client = createClient();
+
+    await expect(client.isAllowed(new URL(`${origin}/mesma`))).resolves.toMatchObject({
+      allowed: true,
+      rule: '/mesma',
+      reason: 'allow',
+    });
+  });
+
+  it('libera respostas 4xx como fallback', async () => {
+    robotsStatus = 404;
+    const client = createClient();
+
+    await expect(client.isAllowed(new URL(`${origin}/qualquer`))).resolves.toEqual({
+      allowed: true,
+      rule: null,
+      reason: 'fallback',
+    });
+  });
+
+  it('bloqueia respostas 5xx', async () => {
+    robotsStatus = 503;
+    const client = createClient();
+
+    await expect(client.isAllowed(new URL(`${origin}/qualquer`))).resolves.toEqual({
+      allowed: false,
+      rule: null,
+      reason: '5xx',
+    });
+  });
+
+  it('bloqueia robots.txt maior que o limite de bytes', async () => {
+    robotsHeaders = { 'content-length': '20' };
+    robotsBody = 'x';
+    const client = createClient({ maxBytes: 10 });
+
+    await expect(client.isAllowed(new URL(`${origin}/qualquer`))).resolves.toEqual({
+      allowed: false,
+      rule: null,
+      reason: 'blocked-robots',
+    });
+  });
+
+  it('segue redirecionamentos até o limite', async () => {
+    server.close();
+    const redirected = http.createServer((request, response) => {
+      if (request.url === '/robots.txt') {
+        response.writeHead(302, { location: '/redirected-robots.txt' });
+        response.end();
+        return;
+      }
+      if (request.url === '/redirected-robots.txt') {
+        response.writeHead(200, { 'content-type': 'text/plain' });
+        response.end('User-agent: *\nDisallow: /secret\n');
+        return;
+      }
+      response.writeHead(404);
+      response.end();
+    });
+    await new Promise<void>((resolve) => redirected.listen(0, '127.0.0.1', resolve));
+    server = redirected;
+    const address = redirected.address() as AddressInfo;
+    origin = `http://127.0.0.1:${address.port}`;
+    const client = createClient();
+
+    await expect(client.isAllowed(new URL(`${origin}/secret`))).resolves.toMatchObject({
+      allowed: false,
+      reason: 'disallow',
+    });
+  });
+
+  it('mantém cache por origem até o TTL expirar', async () => {
+    robotsBody = 'User-agent: *\nDisallow: /private\n';
+    const client = createClient({ cacheTtlMs: 50 });
+
+    await client.isAllowed(new URL(`${origin}/private`));
+    await client.isAllowed(new URL(`${origin}/private/outro`));
+
+    expect(requests.filter((path) => path === '/robots.txt')).toHaveLength(1);
+  });
+
+  it('usa regra no-agent quando o user-agent não possui grupo aplicável', async () => {
+    robotsBody = 'User-agent: Googlebot\nDisallow: /\n';
+    const client = createClient();
+
+    await expect(client.isAllowed(new URL(`${origin}/qualquer`))).resolves.toEqual({
+      allowed: true,
+      rule: null,
+      reason: 'no-agent',
+    });
+  });
+
+  it('limpa o cache quando solicitado', async () => {
+    robotsBody = 'User-agent: *\nDisallow: /private\n';
+    const client = createClient();
+
+    await client.isAllowed(new URL(`${origin}/private`));
+    client.clearCache();
+    await client.isAllowed(new URL(`${origin}/private`));
+
+    expect(requests.filter((path) => path === '/robots.txt')).toHaveLength(2);
+  });
+});
