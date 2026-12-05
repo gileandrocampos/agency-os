@@ -16,6 +16,7 @@ const { mockPage, mockContext, mockBrowser } = vi.hoisted(() => {
   const mockContext = {
     newPage: vi.fn().mockResolvedValue(mockPage),
     close: vi.fn().mockResolvedValue(undefined),
+    route: vi.fn().mockResolvedValue(undefined),
   };
   const mockBrowser = {
     newContext: vi.fn().mockResolvedValue(mockContext),
@@ -87,6 +88,46 @@ describe('createBrowserSession', () => {
       locale: 'pt-BR',
       viewport: { width: 1280, height: 720 },
     }));
+  });
+
+  it('usa a UA identificável de compliance em vez da fingerprint', async () => {
+    await createBrowserSession({
+      headless: true,
+      slowMoMs: 0,
+      userAgent: 'AgencyOS/1.0 (+https://github.com/gileandrocampos/agency-os)',
+      antiBot: {
+        enabled: true,
+        rotateFingerprint: false,
+        fingerprints: [
+          {
+            name: 'perfil-teste',
+            userAgent: 'Mozilla/5.0 Fingerprint',
+            viewportWidth: 1280,
+            viewportHeight: 720,
+            platform: 'Windows',
+            locale: 'pt-BR',
+            acceptLanguage: 'pt-BR,pt;q=0.9',
+            isMobile: false,
+            hasTouch: false,
+            deviceScaleFactor: 1,
+          },
+        ],
+      },
+    });
+
+    expect(mockBrowser.newContext).toHaveBeenCalledWith(expect.objectContaining({
+      userAgent: 'AgencyOS/1.0 (+https://github.com/gileandrocampos/agency-os)',
+    }));
+  });
+
+  it('instala interceptação de requests elegíveis na sessão', async () => {
+    const requestPolicy = {
+      evaluateRequest: vi.fn().mockResolvedValue({ allowed: true, reason: 'allowed' }),
+    };
+
+    await createBrowserSession(undefined, requestPolicy);
+
+    expect(mockContext.route).toHaveBeenCalledWith('**/*', expect.any(Function));
   });
 
   it('close() chama context.close e browser.close', async () => {

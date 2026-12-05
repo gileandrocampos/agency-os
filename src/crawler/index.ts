@@ -34,6 +34,8 @@ import { detectChallenge } from './anti-bot/challenge-detector';
 import { createHumanizedDelay } from './anti-bot/humanized-delay';
 import { BrowserFingerprintProfile } from './anti-bot/fingerprint-rotator';
 import type { BrowserSessionConfig } from './browser';
+import { DefaultRobotsClient } from './compliance/robots-client';
+import { ComplianceRequestPolicy, RequestPolicy } from './compliance/request-policy';
 
 interface AntiBotRuntimeConfig {
   enabled: boolean;
@@ -142,6 +144,7 @@ async function executeCrawl(
   config: CrawlerConfig,
   executionOptions: CrawlerExecutionOptions,
   runtime: BrowserRuntime,
+  requestPolicy?: RequestPolicy,
 ): Promise<CrawlerResult | null> {
   if (executionOptions.antiBot.blockMetrics.enabled) {
     safeRecordDomainAttempt(config, executionOptions);
@@ -150,9 +153,21 @@ async function executeCrawl(
   const delayBeforeAction = createHumanizedDelay(executionOptions.antiBot.humanizedDelay);
   const preparer = new PagePreparationService(undefined, undefined, delayBeforeAction);
 
+  if (requestPolicy !== undefined) {
+    const navigationDecision = await requestPolicy.evaluateRequest(new URL(config.url));
+    if (!navigationDecision.allowed) {
+      logError(`Navegação bloqueada pela política de compliance: ${navigationDecision.reason}`);
+      return null;
+    }
+  }
+
   return runtime.runInIsolatedContext(async (page: Page) => {
     logPage(`Carregando página: ${config.url}`);
-    await loadPage(page, config.url, delayBeforeAction);
+    if (requestPolicy !== undefined) {
+      await loadPage(page, config.url, delayBeforeAction, requestPolicy);
+    } else {
+      await loadPage(page, config.url, delayBeforeAction);
+    }
 
     const isBlocked = await maybeDetectChallenge(page, config, executionOptions);
     if (isBlocked) {
@@ -179,7 +194,7 @@ async function executeCrawl(
       branding,
       contacts,
     };
-  });
+  }, requestPolicy);
 }
 
 export async function runCrawler(
@@ -219,14 +234,22 @@ async function executeCrawlerSession(
     maxAttempts: globalConfig.retry.maxAttempts,
     backoffMs: globalConfig.retry.backoffMs,
   };
+  const compliance = globalConfig.compliance;
+  const requestPolicy = compliance
+    ? new ComplianceRequestPolicy(
+      new URL(config.url).origin,
+      compliance,
+      new DefaultRobotsClient(compliance),
+    )
+    : undefined;
 
   const ownedRuntime = runtime ?? await createBrowserRuntime(buildBrowserSessionConfig(globalConfig));
 
   try {
-    const result = await withRetry(() => executeCrawl(config, executionOptions, ownedRuntime), retryOptions);
+    const result = await withRetry(() => executeCrawl(config, executionOptions, ownedRuntime, requestPolicy), retryOptions);
 
     if (result === null) {
-      logSuccess('Processo concluído sem extração: domínio bloqueado por challenge');
+      logSuccess('Processo concluído sem extração: domínio bloqueado por compliance ou challenge');
       return null;
     }
 
@@ -270,6 +293,7 @@ export function buildBrowserSessionConfig(globalConfig: GlobalConfig): BrowserSe
   return {
     headless: globalConfig.browser.headless,
     slowMoMs: globalConfig.browser.slowMoMs,
+    userAgent: globalConfig.compliance?.userAgent,
     antiBot: {
       enabled: antiBot.enabled && antiBot.stealth,
       rotateFingerprint: antiBot.rotateFingerprint,

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { Page } from 'playwright';
 import { loadPage } from '../../crawler/page-loader';
+import { NavigationBlockedError } from '../../crawler/page-loader';
 
 function makeMockPage(): Partial<Page> & { goto: ReturnType<typeof vi.fn> } {
   return { goto: vi.fn().mockResolvedValue(null) };
@@ -50,5 +51,23 @@ describe('loadPage', () => {
 
     expect(beforeNavigationDelay).toHaveBeenCalledOnce();
     expect(page.goto).toHaveBeenCalledOnce();
+  });
+
+  it('não navega quando a política de compliance bloqueia a URL', async () => {
+    const page = makeMockPage();
+    const requestPolicy = {
+      evaluateRequest: vi.fn().mockResolvedValue({
+        allowed: false,
+        reason: 'robots',
+      }),
+    };
+
+    await expect(loadPage(
+      page as Page,
+      'https://example.com/private',
+      undefined,
+      requestPolicy,
+    )).rejects.toBeInstanceOf(NavigationBlockedError);
+    expect(page.goto).not.toHaveBeenCalled();
   });
 });
