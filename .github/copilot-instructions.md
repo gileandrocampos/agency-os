@@ -3,7 +3,6 @@
 ## Projeto
 Agency OS e um crawler local em TypeScript que recebe uma URL, renderiza com Playwright, extrai dados estruturados e salva `site.json` + screenshots em `output/<domain>_<timestamp>/`.
 Este arquivo define regras universais; regras por modulo ficam em `.github/instructions/*.instructions.md`.
-
 ## Stack
 Node.js · TypeScript estrito · Playwright · Vitest · tsx (esbuild)
 
@@ -50,7 +49,7 @@ Node.js · TypeScript estrito · Playwright · Vitest · tsx (esbuild)
 
 ## Regras de contexto
 - Trabalhe um módulo por vez; use o mapa abaixo para achar a instruction e o doc.
-- Leia primeiro o bloco "Resumo" do doc; abra o doc inteiro ou subarquivos só se o resumo não bastar.
+- Leia o bloco "Resumo" do doc antes de detalhes.
 - Nunca leia `docs/` inteiro nem varra o repositório; prefira anexos `#file` e busca dirigida.
 - Não releia arquivos já lidos na conversa.
 
