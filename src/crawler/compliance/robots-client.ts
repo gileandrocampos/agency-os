@@ -25,6 +25,7 @@ export interface RobotsClientOptions {
   cacheTtlMs?: number;
   maxBytes?: number;
   redirectLimit?: number;
+  timeoutMs?: number;
 }
 
 interface RobotsCacheEntry {
@@ -44,14 +45,24 @@ interface RobotsGroup {
 }
 
 type FetchImplementation = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+type LoadedRobotsDocument = { document: string | null; failure: RobotsResult | null };
+type RobotsBodyResult =
+  | { kind: 'document'; document: string }
+  | { kind: 'too-large' }
+  | { kind: 'unreachable' };
+type RobotsFetchStep = { nextUrl: URL } | { loaded: LoadedRobotsDocument };
+
+const DEFAULT_ROBOTS_TIMEOUT_MS = 10000;
 
 export class DefaultRobotsClient implements RobotsClient {
   private readonly userAgent: string;
   private readonly cacheTtlMs: number;
   private readonly maxBytes: number;
   private readonly redirectLimit: number;
+  private readonly timeoutMs: number;
   private readonly fetchImpl: FetchImplementation;
   private readonly cache = new Map<string, RobotsCacheEntry>();
+  private readonly inFlight = new Map<string, Promise<LoadedRobotsDocument>>();
 
   constructor(
     options: ComplianceConfig | RobotsClientOptions,
@@ -63,6 +74,7 @@ export class DefaultRobotsClient implements RobotsClient {
     this.maxBytes = compliance?.robots.maxBytes ?? (options as RobotsClientOptions).maxBytes ?? 512000;
     this.redirectLimit =
       compliance?.robots.redirectLimit ?? (options as RobotsClientOptions).redirectLimit ?? 5;
+    this.timeoutMs = (options as RobotsClientOptions).timeoutMs ?? DEFAULT_ROBOTS_TIMEOUT_MS;
     this.fetchImpl = fetchImpl;
   }
 
@@ -80,7 +92,7 @@ export class DefaultRobotsClient implements RobotsClient {
       this.cache.delete(origin);
     }
 
-    const loaded = await this.loadRobotsDocument(origin);
+    const loaded = await this.getOrLoadRobotsDocument(origin);
     if (this.cacheTtlMs > 0) {
       this.cache.set(origin, {
         expiresAt: Date.now() + this.cacheTtlMs,
@@ -98,93 +110,143 @@ export class DefaultRobotsClient implements RobotsClient {
 
   private async loadRobotsDocument(
     origin: string,
-  ): Promise<{ document: string | null; failure: RobotsResult | null }> {
+  ): Promise<LoadedRobotsDocument> {
+    const controller = new AbortController();
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_resolve, reject) => {
+      timeout = setTimeout(() => {
+        controller.abort();
+        reject(new Error('Robots request deadline exceeded'));
+      }, this.timeoutMs);
+    });
+
+    try {
+      return await Promise.race([this.fetchRobotsDocument(origin, controller.signal), deadline]);
+    } catch {
+      return { document: null, failure: { allowed: false, rule: null, reason: 'unreachable' } };
+    } finally {
+      if (timeout !== undefined) {
+        clearTimeout(timeout);
+      }
+    }
+  }
+
+  private async getOrLoadRobotsDocument(origin: string): Promise<LoadedRobotsDocument> {
+    const existing = this.inFlight.get(origin);
+    if (existing) {
+      return existing;
+    }
+
+    const loading = this.loadRobotsDocument(origin);
+    this.inFlight.set(origin, loading);
+    try {
+      return await loading;
+    } finally {
+      if (this.inFlight.get(origin) === loading) {
+        this.inFlight.delete(origin);
+      }
+    }
+  }
+
+  private async fetchRobotsDocument(
+    origin: string,
+    signal: AbortSignal,
+  ): Promise<LoadedRobotsDocument> {
     let current = new URL('/robots.txt', origin);
 
     for (let redirectCount = 0; redirectCount <= this.redirectLimit; redirectCount += 1) {
-      let response: Response;
-      try {
-        response = await this.fetchImpl(current, {
-          headers: { 'User-Agent': this.userAgent },
-          redirect: 'manual',
-        });
-      } catch {
-        return {
-          document: null,
-          failure: { allowed: false, rule: null, reason: 'unreachable' },
-        };
+      const step = await this.fetchRobotsResponse(current, signal);
+      if ('loaded' in step) {
+        return step.loaded;
       }
-
-      if (response.status >= 300 && response.status < 400) {
-        const location = response.headers.get('location');
-        if (!location) {
-          return {
-            document: null,
-            failure: { allowed: false, rule: null, reason: 'blocked-robots' },
-          };
-        }
-        if (redirectCount === this.redirectLimit) {
-          return {
-            document: null,
-            failure: { allowed: false, rule: null, reason: 'blocked-robots' },
-          };
-        }
-        try {
-          current = new URL(location, current);
-        } catch {
-          return {
-            document: null,
-            failure: { allowed: false, rule: null, reason: 'blocked-robots' },
-          };
-        }
-        continue;
+      if (redirectCount === this.redirectLimit) {
+        break;
       }
-
-      if (response.status >= 500) {
-        return {
-          document: null,
-          failure: { allowed: false, rule: null, reason: '5xx' },
-        };
-      }
-
-      if (response.status >= 400) {
-        return {
-          document: null,
-          failure: { allowed: true, rule: null, reason: 'fallback' },
-        };
-      }
-
-      const contentLength = response.headers.get('content-length');
-      if (contentLength !== null && Number(contentLength) > this.maxBytes) {
-        return {
-          document: null,
-          failure: { allowed: false, rule: null, reason: 'blocked-robots' },
-        };
-      }
-
-      let bytes: Uint8Array;
-      try {
-        bytes = new Uint8Array(await response.arrayBuffer());
-      } catch {
-        return {
-          document: null,
-          failure: { allowed: false, rule: null, reason: 'unreachable' },
-        };
-      }
-      if (bytes.byteLength > this.maxBytes) {
-        return {
-          document: null,
-          failure: { allowed: false, rule: null, reason: 'blocked-robots' },
-        };
-      }
-
-      return { document: new TextDecoder().decode(bytes), failure: null };
+      current = step.nextUrl;
     }
 
-    return {
-      document: null,
-      failure: { allowed: false, rule: null, reason: 'blocked-robots' },
-    };
+    return this.blockedRobotsResult();
+  }
+
+  private async fetchRobotsResponse(
+    current: URL,
+    signal: AbortSignal,
+  ): Promise<RobotsFetchStep> {
+    let response: Response;
+    try {
+      response = await this.fetchImpl(current, {
+        headers: { 'User-Agent': this.userAgent },
+        redirect: 'manual',
+        signal,
+      });
+    } catch {
+      return { loaded: this.failureResult('unreachable') };
+    }
+
+    const redirect = this.getRedirect(response, current);
+    if (redirect === null) {
+      return { loaded: this.blockedRobotsResult() };
+    }
+    if (redirect) {
+      return { nextUrl: redirect };
+    }
+    return { loaded: await this.readRobotsBody(response, signal) };
+  }
+
+  private getRedirect(response: Response, current: URL): URL | null | undefined {
+    if (response.status < 300 || response.status >= 400) {
+      return undefined;
+    }
+    cancelResponseBody(response);
+    const location = response.headers.get('location');
+    if (!location) {
+      return null;
+    }
+    try {
+      return new URL(location, current);
+    } catch {
+      return null;
+    }
+  }
+
+  private async readRobotsBody(
+    response: Response,
+    signal: AbortSignal,
+  ): Promise<LoadedRobotsDocument> {
+    if (response.status >= 500) {
+      cancelResponseBody(response);
+      return this.failureResult('5xx');
+    }
+    if (response.status >= 400) {
+      cancelResponseBody(response);
+      return { document: null, failure: { allowed: true, rule: null, reason: 'fallback' } };
+    }
+    if (this.isContentTooLarge(response)) {
+      cancelResponseBody(response);
+      return this.blockedRobotsResult();
+    }
+
+    const body = await readResponseBody(response, this.maxBytes, signal);
+    if (body.kind === 'unreachable') {
+      return this.failureResult('unreachable');
+    }
+    if (body.kind === 'too-large') {
+      return this.blockedRobotsResult();
+    }
+    return { document: body.document, failure: null };
+  }
+
+  private isContentTooLarge(response: Response): boolean {
+    const contentLength = response.headers.get('content-length');
+    return contentLength !== null && Number(contentLength) > this.maxBytes;
+  }
+
+  private failureResult(reason: 'unreachable' | '5xx'): LoadedRobotsDocument {
+    return { document: null, failure: { allowed: false, rule: null, reason } };
+  }
+
+  private blockedRobotsResult(): LoadedRobotsDocument {
+    return { document: null, failure: { allowed: false, rule: null, reason: 'blocked-robots' } };
   }
 
   private evaluateDocument(
@@ -206,15 +268,16 @@ export class DefaultRobotsClient implements RobotsClient {
     }
 
     const directives = applicable.flatMap((group) => group.directives);
-    const target = `${url.pathname}${url.search}`;
+    const target = normalizeRobotsPath(`${url.pathname}${url.search}`);
     let selected: { type: 'allow' | 'disallow'; pattern: string } | null = null;
     let selectedSpecificity = -1;
 
     for (const directive of directives) {
-      if (!matchesPattern(target, directive.pattern)) {
+      const pattern = normalizeRobotsPath(directive.pattern);
+      if (!matchesNormalizedPattern(target, pattern)) {
         continue;
       }
-      const specificity = patternSpecificity(directive.pattern);
+      const specificity = patternSpecificity(pattern);
       if (
         specificity > selectedSpecificity ||
         (specificity === selectedSpecificity && directive.type === 'allow')
@@ -290,7 +353,7 @@ function matchesAgent(userAgent: string, agent: string): boolean {
   return userAgent === agent || userAgent.startsWith(`${agent}/`) || userAgent.includes(` ${agent}/`);
 }
 
-function matchesPattern(target: string, pattern: string): boolean {
+function matchesNormalizedPattern(target: string, pattern: string): boolean {
   if (pattern === '') {
     return false;
   }
@@ -304,7 +367,87 @@ function matchesPattern(target: string, pattern: string): boolean {
 }
 
 function patternSpecificity(pattern: string): number {
-  return pattern.replace(/\*/g, '').replace(/\$$/, '').length;
+  const normalized = normalizeRobotsPath(pattern).replace(/\*/g, '').replace(/\$$/, '');
+  let specificity = 0;
+  for (let index = 0; index < normalized.length; index += 1) {
+    if (normalized[index] === '%' && /^[\da-f]{2}$/i.test(normalized.slice(index + 1, index + 3))) {
+      index += 2;
+    }
+    specificity += 1;
+  }
+  return specificity;
+}
+
+function normalizeRobotsPath(value: string): string {
+  let normalized = '';
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index] ?? '';
+    if (character === '%' && /^[\da-f]{2}$/i.test(value.slice(index + 1, index + 3))) {
+      const encoded = value.slice(index + 1, index + 3).toUpperCase();
+      const decoded = String.fromCharCode(Number.parseInt(encoded, 16));
+      normalized += /^[A-Za-z0-9\-._~]$/.test(decoded) ? decoded : `%${encoded}`;
+      index += 2;
+    } else {
+      const codePoint = value.codePointAt(index) ?? 0;
+      const codePointString = String.fromCodePoint(codePoint);
+      normalized += codePoint > 0x7f ? encodeURIComponent(codePointString) : character;
+      index += codePointString.length - 1;
+    }
+  }
+  return normalized;
+}
+
+async function readResponseBody(
+  response: Response,
+  maxBytes: number,
+  signal: AbortSignal,
+): Promise<RobotsBodyResult> {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    return { kind: 'document', document: '' };
+  }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const cancelOnAbort = (): void => {
+    void reader.cancel().catch(() => undefined);
+  };
+  signal.addEventListener('abort', cancelOnAbort, { once: true });
+  if (signal.aborted) {
+    cancelOnAbort();
+  }
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        return { kind: 'document', document: decodeChunks(chunks, size) };
+      }
+      size += value.byteLength;
+      if (size > maxBytes) {
+        cancelOnAbort();
+        return { kind: 'too-large' };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { kind: 'unreachable' };
+  } finally {
+    signal.removeEventListener('abort', cancelOnAbort);
+    reader.releaseLock();
+  }
+}
+
+function cancelResponseBody(response: Response): void {
+  void response.body?.cancel().catch(() => undefined);
+}
+
+function decodeChunks(chunks: Uint8Array[], size: number): string {
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder('utf-8').decode(bytes);
 }
 
 function escapeRegex(character: string): string {

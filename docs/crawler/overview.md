@@ -8,7 +8,7 @@
 Documentação dos módulos que compõem o núcleo de execução do crawler, exceto o `page-preparer` (documentado em [../page-preparation/README.md](../page-preparation/README.md)).
 
 Inclui também a camada anti-bot baseada em `Patchright`, rotação de fingerprint por sessão, delay humanizado e detecção de challenge.
-A política de compliance pode usar a UA configurável para todos os requests, validar robots.txt e abortar trackers externos ou navegações bloqueadas.
+A política de compliance pode usar a UA configurável para todos os requests, validar robots.txt e abortar trackers externos ou navegações bloqueadas. A consulta de robots tem prazo máximo para fetch e leitura do corpo, limita bytes durante o consumo do fluxo e compartilha consultas simultâneas por origem. Regras são comparadas após normalização UTF-8 e de octetos percent-encoded não reservados.
 
 ---
 
@@ -64,11 +64,12 @@ Navega para a URL usando `page.goto()` com:
 
 | Opção        | Valor          | Motivo                                             |
 |--------------|----------------|----------------------------------------------------|
-| `waitUntil`  | `networkidle`  | Aguarda até que não haja requisições de rede ativas |
+| `waitUntil`  | `commit`       | Permite verificar a resposta HTTP antes de aguardar o carregamento |
 | `timeout`    | `30000` ms     | Evita travar indefinidamente em sites lentos        |
 
 Quando configurado, executa um delay humanizado antes de navegar.
 Antes da navegação, `requestPolicy` pode bloquear a URL por robots ou exceção. Respostas `403` e `429` lançam `HttpResponseBlockedError`, que não é retentável.
+Após verificar a resposta e rejeitar esses status bloqueados, aguarda `networkidle` por até `30000` ms.
 
 ---
 

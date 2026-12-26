@@ -39,8 +39,7 @@ type JobOutcome = 'done' | 'retry' | 'failed' | 'blocked';
 function isComplianceBlock(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   const markedError = error as Error & { complianceBlocked?: boolean };
-  if (markedError.complianceBlocked) return true;
-  return /robots|403|429|captcha|challenge|bloquead/i.test(error.message);
+  return markedError.complianceBlocked === true;
 }
 
 async function processJob(

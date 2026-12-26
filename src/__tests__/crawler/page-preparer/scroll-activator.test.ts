@@ -63,4 +63,22 @@ describe('ScrollActivator', () => {
     expect(result.success).toBe(true);
     expect(result.detail).toMatch(/^Scrolled \d steps$/);
   });
+
+  it('limita o delay de scroll ao tempo restante', async () => {
+    vi.useFakeTimers();
+    const timeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+
+    try {
+      const activator = new ScrollActivator(100, 10, undefined, 25);
+      const run = activator.run(makePageMock(5000, 500));
+
+      await vi.advanceTimersByTimeAsync(25);
+      const result = await run;
+
+      expect(result.success).toBe(true);
+      expect(timeoutSpy).toHaveBeenCalledWith(expect.any(Function), 25);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

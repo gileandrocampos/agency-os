@@ -7,6 +7,13 @@ export interface RetryOptions {
   backoffMs: number;
 }
 
+export function isComplianceBlockedError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error instanceof HttpResponseBlockedError) return true;
+  if (error instanceof NavigationBlockedError) return true;
+  return (error as Error & { complianceBlocked?: unknown }).complianceBlocked === true;
+}
+
 const RETRYABLE_PATTERNS = [
   /net::/i,
   /timeout/i,
@@ -19,8 +26,7 @@ const RETRYABLE_PATTERNS = [
 
 export function isRetryableError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
-  if (error instanceof HttpResponseBlockedError) return false;
-  if (error instanceof NavigationBlockedError) return false;
+  if (isComplianceBlockedError(error)) return false;
   return RETRYABLE_PATTERNS.some((pattern) => pattern.test(error.message));
 }
 
@@ -51,6 +57,10 @@ export async function withRetry<T>(
       return await fn();
     } catch (error) {
       const isLast = attempt === maxAttempts;
+
+      if (isComplianceBlockedError(error)) {
+        throw error;
+      }
 
       if (isLast || !isRetryableError(error)) {
         const message = error instanceof Error ? error.message : String(error);

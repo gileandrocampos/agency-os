@@ -48,3 +48,5 @@ Rola a página de cima a baixo em passos para ativar conteúdo com lazy load (im
 | `scrollDelay`   | `config.scrollDelay`      | ms de espera entre cada passo de scroll    |
 | `maxScrollSteps`| `config.maxScrollSteps`   | Limite de passos para evitar loop infinito |
 | `maxScrollTimeMs` | `config.maxScrollTimeMs` | Tempo máximo total antes de interromper o scroll |
+
+O delay entre passos é limitado ao tempo restante desse limite.

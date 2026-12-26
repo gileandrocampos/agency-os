@@ -31,7 +31,9 @@ export class ScrollActivator implements PreparationStep {
           break;
         }
         await page.evaluate((y) => window.scrollTo(0, y), i * viewportHeight);
-        await new Promise<void>((resolve) => setTimeout(resolve, this.scrollDelay));
+        const remainingTime = Math.max(0, this.maxScrollTimeMs - (Date.now() - start));
+        const delay = Math.min(Math.max(0, this.scrollDelay), remainingTime);
+        await new Promise<void>((resolve) => setTimeout(resolve, delay));
         executedSteps++;
       }
 

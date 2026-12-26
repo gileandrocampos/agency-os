@@ -119,17 +119,34 @@ describe('processQueue', () => {
     expect(logQueue).toHaveBeenCalledWith(expect.stringContaining('blocked'));
   });
 
-  it('marca 403 como blocked sem agendar retry', async () => {
+  it('marca erro explícito de compliance como blocked sem agendar retry', async () => {
     const job = makeJob({ max_attempts: 3 });
     (recoverRunningJobs as ReturnType<typeof vi.fn>).mockReturnValue(0);
     (countPending as ReturnType<typeof vi.fn>).mockReturnValue(1);
     (claimNextPending as ReturnType<typeof vi.fn>).mockReturnValueOnce(job).mockReturnValue(null);
-    runCrawl.mockRejectedValue(new Error('Navegação bloqueada: resposta HTTP 403'));
+    const blockedError = Object.assign(
+      new Error('Navegação bloqueada: resposta HTTP 403'),
+      { complianceBlocked: true },
+    );
+    runCrawl.mockRejectedValue(blockedError);
 
     await processQueue(runCrawl);
 
     expect(markBlocked).toHaveBeenCalledWith(job.id, 'Navegação bloqueada: resposta HTTP 403');
     expect(markFailed).not.toHaveBeenCalled();
+  });
+
+  it('não classifica por substring como bloqueio de compliance', async () => {
+    const job = makeJob({ max_attempts: 3 });
+    (recoverRunningJobs as ReturnType<typeof vi.fn>).mockReturnValue(0);
+    (countPending as ReturnType<typeof vi.fn>).mockReturnValue(1);
+    (claimNextPending as ReturnType<typeof vi.fn>).mockReturnValueOnce(job).mockReturnValue(null);
+    runCrawl.mockRejectedValue(new Error('timeout ao processar página com 403 no conteúdo'));
+
+    await processQueue(runCrawl);
+
+    expect(markFailed).toHaveBeenCalledWith(job.id, 'timeout ao processar página com 403 no conteúdo');
+    expect(markBlocked).not.toHaveBeenCalled();
   });
 
   it('loga retry separadamente e conta apenas o resultado terminal no progresso', async () => {

@@ -54,12 +54,20 @@ describe('DefaultRobotsClient', () => {
     });
   });
 
-  function createClient(overrides: Partial<{ cacheTtlMs: number; maxBytes: number; redirectLimit: number }> = {}) {
+  function createClient(
+    overrides: Partial<{
+      cacheTtlMs: number;
+      maxBytes: number;
+      redirectLimit: number;
+      timeoutMs: number;
+    }> = {},
+  ) {
     return new DefaultRobotsClient({
       userAgent: 'AgencyOS/1.0',
       cacheTtlMs: overrides.cacheTtlMs ?? 86400000,
       maxBytes: overrides.maxBytes ?? 512000,
       redirectLimit: overrides.redirectLimit ?? 5,
+      timeoutMs: overrides.timeoutMs ?? 10000,
     });
   }
 
@@ -86,6 +94,24 @@ describe('DefaultRobotsClient', () => {
     await expect(client.isAllowed(new URL(`${origin}/temporario/arq.txt`))).resolves.toMatchObject({
       allowed: false,
       rule: '/temporario/*',
+    });
+  });
+
+  it('normaliza caracteres UTF-8 e octetos não reservados antes de comparar regras', async () => {
+    robotsBody = 'User-agent: *\nDisallow: /%70rivate/\nDisallow: /café\nDisallow: /reserved%2F\n';
+    const client = createClient();
+
+    await expect(client.isAllowed(new URL(`${origin}/private/public`))).resolves.toMatchObject({
+      allowed: false,
+      rule: '/%70rivate/',
+    });
+    await expect(client.isAllowed(new URL(`${origin}/caf%C3%A9`))).resolves.toMatchObject({
+      allowed: false,
+      rule: '/café',
+    });
+    await expect(client.isAllowed(new URL(`${origin}/reserved/`))).resolves.toMatchObject({
+      allowed: true,
+      reason: 'allow',
     });
   });
 
@@ -136,6 +162,93 @@ describe('DefaultRobotsClient', () => {
       rule: null,
       reason: 'blocked-robots',
     });
+  });
+
+  it('cancela o fluxo quando o limite de bytes é excedido', async () => {
+    let cancelled = false;
+    const response = new Response(
+      new ReadableStream<Uint8Array>({
+        pull(controller) {
+          controller.enqueue(new Uint8Array(8));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      }),
+    );
+    const client = new DefaultRobotsClient(
+      { userAgent: 'AgencyOS/1.0', maxBytes: 10 },
+      async () => response,
+    );
+
+    await expect(client.isAllowed(new URL(`${origin}/qualquer`))).resolves.toMatchObject({
+      allowed: false,
+      reason: 'blocked-robots',
+    });
+    expect(cancelled).toBe(true);
+  });
+
+  it('aborta o fetch quando o prazo máximo é excedido', async () => {
+    const signals: AbortSignal[] = [];
+    const fetchImpl = async (_input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      if (init?.signal) {
+        signals.push(init.signal);
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+      return new Response('User-agent: *\n');
+    };
+    const client = new DefaultRobotsClient(
+      { userAgent: 'AgencyOS/1.0', timeoutMs: 10 },
+      fetchImpl,
+    );
+
+    await expect(client.isAllowed(new URL(`${origin}/qualquer`))).resolves.toMatchObject({
+      allowed: false,
+      reason: 'unreachable',
+    });
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
+  it('limita fetch e leitura do corpo ao mesmo prazo', async () => {
+    let cancelled = false;
+    const response = new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('User-agent: *\n'));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      }),
+    );
+    const fetchImpl = async (_input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 10));
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      return response;
+    };
+    const client = new DefaultRobotsClient(
+      { userAgent: 'AgencyOS/1.0', timeoutMs: 30 },
+      fetchImpl,
+    );
+
+    await expect(client.isAllowed(new URL(`${origin}/qualquer`))).resolves.toEqual({
+      allowed: false,
+      rule: null,
+      reason: 'unreachable',
+    });
+    expect(cancelled).toBe(true);
+  });
+
+  it('compartilha uma busca simultânea por robots.txt na mesma origem', async () => {
+    const client = createClient();
+
+    await Promise.all([
+      client.isAllowed(new URL(`${origin}/primeiro`)),
+      client.isAllowed(new URL(`${origin}/segundo`)),
+      client.isAllowed(new URL(`${origin}/terceiro`)),
+    ]);
+
+    expect(requests.filter((path) => path === '/robots.txt')).toHaveLength(1);
   });
 
   it('segue redirecionamentos até o limite', async () => {

@@ -33,7 +33,7 @@ export async function loadPage(
   }
 
   const response = await page.goto(url, {
-    waitUntil: 'networkidle',
+    waitUntil: 'commit',
     timeout: 30000,
   });
 
@@ -43,4 +43,6 @@ export async function loadPage(
   if (status === 403 || status === 429) {
     throw new HttpResponseBlockedError(status);
   }
+
+  await page.waitForLoadState('networkidle', { timeout: 30000 });
 }

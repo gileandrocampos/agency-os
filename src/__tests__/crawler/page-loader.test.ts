@@ -4,7 +4,10 @@ import { loadPage } from '../../crawler/page-loader';
 import { NavigationBlockedError } from '../../crawler/page-loader';
 
 function makeMockPage(): Partial<Page> & { goto: ReturnType<typeof vi.fn> } {
-  return { goto: vi.fn().mockResolvedValue(null) };
+  return {
+    goto: vi.fn().mockResolvedValue(null),
+    waitForLoadState: vi.fn().mockResolvedValue(undefined),
+  };
 }
 
 describe('loadPage', () => {
@@ -12,16 +15,15 @@ describe('loadPage', () => {
     const page = makeMockPage();
     await loadPage(page as Page, 'https://example.com');
     expect(page.goto).toHaveBeenCalledWith('https://example.com', {
-      waitUntil: 'networkidle',
+      waitUntil: 'commit',
       timeout: 30000,
     });
   });
 
-  it('chama page.goto com waitUntil: networkidle', async () => {
+  it('aguarda networkidle depois de navegar com commit', async () => {
     const page = makeMockPage();
     await loadPage(page as Page, 'https://site.com');
-    const options = page.goto.mock.calls[0][1];
-    expect(options.waitUntil).toBe('networkidle');
+    expect(page.waitForLoadState).toHaveBeenCalledWith('networkidle', { timeout: 30000 });
   });
 
   it('chama page.goto com timeout de 30000ms', async () => {
@@ -78,6 +80,7 @@ describe('loadPage', () => {
     await expect(loadPage(page as Page, 'https://example.com')).rejects.toThrow(
       'Navegação bloqueada: resposta HTTP 403',
     );
+    expect(page.waitForLoadState).not.toHaveBeenCalled();
   });
 
   it('bloqueia 429 sem permitir retry automático', async () => {
@@ -87,5 +90,6 @@ describe('loadPage', () => {
     await expect(loadPage(page as Page, 'https://example.com')).rejects.toThrow(
       'Navegação bloqueada: resposta HTTP 429',
     );
+    expect(page.waitForLoadState).not.toHaveBeenCalled();
   });
 });
