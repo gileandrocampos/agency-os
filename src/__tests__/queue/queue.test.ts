@@ -31,6 +31,7 @@ import {
   claimNextPending,
   markDone,
   markFailed,
+  markBlocked,
   recoverRunningJobs,
   retryFailedByUrl,
   countPending,
@@ -273,6 +274,24 @@ describe('recoverRunningJobs', () => {
 
     expect(recovered).toBe(0);
     expect(job!.status).toBe('running');
+  });
+});
+
+describe('markBlocked', () => {
+  beforeEach(() => {
+    testDb.prepare('DELETE FROM jobs').run();
+  });
+
+  it('marca o job como blocked sem permitir retry automático', () => {
+    const result = enqueue({ url: 'https://blocked.com', max_attempts: 3 });
+    if (!result.created) return;
+
+    markBlocked(result.job.id, 'Navegação bloqueada: resposta HTTP 429');
+    const job = findByUrl('https://blocked.com');
+
+    expect(job!.status).toBe('blocked');
+    expect(job!.attempts).toBe(1);
+    expect(job!.error).toBe('Navegação bloqueada: resposta HTTP 429');
   });
 });
 

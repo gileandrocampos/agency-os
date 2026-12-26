@@ -29,6 +29,7 @@ import {
   claimNextPending,
   markDone,
   markFailed,
+  markBlocked,
   recoverRunningJobs,
   retryFailedByUrl,
   countPending,
@@ -45,7 +46,7 @@ import type { CrawlJobConfig, Job, JobPriority, JobStatus, QueueJobExecutor } fr
 ### `JobStatus`
 
 ```ts
-type JobStatus = 'pending' | 'running' | 'done' | 'failed';
+type JobStatus = 'pending' | 'running' | 'done' | 'failed' | 'blocked';
 ```
 
 ### `Job`

@@ -1,8 +1,17 @@
 import { logRetry } from '../logger';
+import { HttpResponseBlockedError } from './page-loader';
+import { NavigationBlockedError } from './page-loader';
 
 export interface RetryOptions {
   maxAttempts: number;
   backoffMs: number;
+}
+
+export function isComplianceBlockedError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error instanceof HttpResponseBlockedError) return true;
+  if (error instanceof NavigationBlockedError) return true;
+  return (error as Error & { complianceBlocked?: unknown }).complianceBlocked === true;
 }
 
 const RETRYABLE_PATTERNS = [
@@ -17,6 +26,7 @@ const RETRYABLE_PATTERNS = [
 
 export function isRetryableError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
+  if (isComplianceBlockedError(error)) return false;
   return RETRYABLE_PATTERNS.some((pattern) => pattern.test(error.message));
 }
 
@@ -47,6 +57,10 @@ export async function withRetry<T>(
       return await fn();
     } catch (error) {
       const isLast = attempt === maxAttempts;
+
+      if (isComplianceBlockedError(error)) {
+        throw error;
+      }
 
       if (isLast || !isRetryableError(error)) {
         const message = error instanceof Error ? error.message : String(error);

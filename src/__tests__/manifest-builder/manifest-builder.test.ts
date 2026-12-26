@@ -202,6 +202,38 @@ describe('ManifestBuilder', () => {
     expect(manifest.platform.saas).toEqual({});
   });
 
+  it('registra UA, status e decisões de compliance no manifesto', () => {
+    const manifest = buildSiteManifest({
+      ...baseInput,
+      compliance: {
+        userAgent: 'Agency-OS/1.0 (+https://example.com/contact)',
+        status: 'done',
+        decisions: [{
+          url: 'https://example.com/',
+          at: '2026-12-05T21:16:56.000Z',
+          allowed: true,
+          source: 'robots',
+          rule: 'allow:/',
+          status: 200,
+        }],
+      },
+    });
+
+    expect(manifest.source.userAgent).toBe('Agency-OS/1.0 (+https://example.com/contact)');
+    expect(manifest.compliance).toEqual({
+      userAgent: 'Agency-OS/1.0 (+https://example.com/contact)',
+      status: 'done',
+      decisions: [{
+        url: 'https://example.com/',
+        at: '2026-12-05T21:16:56.000Z',
+        allowed: true,
+        source: 'robots',
+        rule: 'allow:/',
+        status: 200,
+      }],
+    });
+  });
+
   it('usa os metadados do extractor como fonte principal e mantém fallback do parser', () => {
     const manifest = buildSiteManifest({
       ...baseInput,

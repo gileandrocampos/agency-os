@@ -6,6 +6,7 @@ import type {
   ManifestAnalysis,
   ManifestBuilderInput,
   ManifestContent,
+  ManifestComplianceAudit,
   ManifestGenerators,
   ManifestIntegrations,
   ManifestPlatform,
@@ -181,6 +182,7 @@ function buildSource(input: ManifestBuilderInput): ManifestSource {
     domain: ensureString(input.domain, 'domínio'),
     timestamp: ensureString(input.timestamp, 'timestamp'),
     outputDir: ensureString(input.outputDir, 'diretório de saída'),
+    userAgent: input.compliance?.userAgent?.trim() || null,
     artifacts: {
       htmlFile: ensureString(input.htmlFile, 'arquivo HTML'),
       screenshots: {
@@ -188,6 +190,21 @@ function buildSource(input: ManifestBuilderInput): ManifestSource {
         mobile: ensureString(input.screenshotMobile, 'screenshot mobile'),
       },
     },
+  };
+}
+
+function buildCompliance(input: ManifestBuilderInput): ManifestComplianceAudit {
+  return {
+    userAgent: input.compliance?.userAgent?.trim() || '',
+    status: input.compliance?.status ?? 'done',
+    decisions: input.compliance?.decisions?.map((decision) => ({
+      url: ensureUrl(decision.url),
+      at: ensureString(decision.at, 'horário da decisão'),
+      allowed: decision.allowed,
+      source: decision.source,
+      rule: decision.rule,
+      status: decision.status,
+    })) ?? [],
   };
 }
 
@@ -252,6 +269,7 @@ function createManifest(input: ManifestBuilderInput): SiteManifest {
   return {
     schemaVersion: MANIFEST_SCHEMA_VERSION,
     source: buildSource(input),
+    compliance: buildCompliance(input),
     content: normalizeContent(input),
     branding: input.branding,
     analysis: buildAnalysis(input),

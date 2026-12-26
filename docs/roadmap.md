@@ -23,6 +23,7 @@
 - [x] Script `safe-queue` com gate de testes
 - [x] Cobertura de testes ≥ 90%
 - [x] Benchmark comparativo entre execução sequencial e concorrente usando dataset local versionado
+- [x] Conformidade responsável de crawl: UA identificável, robots.txt, limites, bloqueio de trackers, auditoria e status `blocked`
 
 ---
 
@@ -63,3 +64,7 @@
 - [ ] Pipeline completa com um clique
 - [ ] Templates de propostas comerciais
 - [ ] Comparação Antes x Depois
+
+### Backlog transversal de conformidade
+- [ ] Avaliar retenção automática de `output/` e limpeza por prazo configurável
+- [ ] Avaliar opt-out explícito para persistência de contatos pessoais

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { withRetry, isRetryableError } from '../../crawler/retry';
+import { HttpResponseBlockedError, NavigationBlockedError } from '../../crawler/page-loader';
 
 vi.mock('../../logger', () => ({
   logRetry: vi.fn(),
@@ -52,6 +53,30 @@ describe('isRetryableError', () => {
 describe('withRetry', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('preserva o erro explícito de bloqueio sem retry ou wrapping', async () => {
+    const blockedError = new HttpResponseBlockedError(403);
+    const fn = vi.fn().mockRejectedValue(blockedError);
+
+    await expect(
+      withRetry(fn, { maxAttempts: 3, backoffMs: 100 }, noSleep),
+    ).rejects.toBe(blockedError);
+
+    expect(fn).toHaveBeenCalledOnce();
+    expect(noSleep).not.toHaveBeenCalled();
+  });
+
+  it('preserva bloqueio explícito de navegação por compliance', async () => {
+    const blockedError = new NavigationBlockedError('robots');
+    const fn = vi.fn().mockRejectedValue(blockedError);
+
+    await expect(
+      withRetry(fn, { maxAttempts: 3, backoffMs: 100 }, noSleep),
+    ).rejects.toBe(blockedError);
+
+    expect(fn).toHaveBeenCalledOnce();
+    expect(noSleep).not.toHaveBeenCalled();
   });
 
   it('retorna resultado na primeira tentativa bem-sucedida', async () => {

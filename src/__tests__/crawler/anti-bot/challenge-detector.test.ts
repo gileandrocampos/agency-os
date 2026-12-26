@@ -71,4 +71,28 @@ describe('detectChallenge', () => {
 
     expect(result).toBeNull();
   });
+
+  it('ignora script da Cloudflare em página navegável sem página de challenge', async () => {
+    const page = makePageMock({
+      title: 'Empresa X',
+      url: 'https://example.com',
+      html: '<html><head><script src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script></head><body>Conteúdo normal</body></html>',
+    });
+
+    const result = await detectChallenge(page, { enabled: true, patterns: ['cloudflare'] });
+
+    expect(result).toBeNull();
+  });
+
+  it('não confunde Turnstile embutido em formulário com página de bloqueio', async () => {
+    const page = makePageMock({
+      title: 'Contato',
+      url: 'https://example.com/contato',
+      html: '<html><body><form><div class="cf-turnstile"></div></form></body></html>',
+    });
+
+    const result = await detectChallenge(page, { enabled: true, patterns: ['captcha'] });
+
+    expect(result).toBeNull();
+  });
 });

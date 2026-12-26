@@ -25,15 +25,19 @@ import { loadPage } from './page-loader';
 import { captureScreenshot } from './screenshot';
 import { saveHtml } from './html-saver';
 import { PagePreparationService } from './page-preparer';
+import { DEFAULT_PREPARATION_CONFIG } from '../types/preparation';
 import { withRetry } from './retry';
 import { extractMetadata, parseSite } from '../parser';
 import { extractBranding } from '../branding-extractor';
 import { extractContacts } from '../contact-extractor';
 import { buildSiteManifest, saveSiteManifest } from '../manifest-builder';
+import type { ComplianceDecision } from '../manifest-builder';
 import { detectChallenge } from './anti-bot/challenge-detector';
 import { createHumanizedDelay } from './anti-bot/humanized-delay';
 import { BrowserFingerprintProfile } from './anti-bot/fingerprint-rotator';
 import type { BrowserSessionConfig } from './browser';
+import { DefaultRobotsClient } from './compliance/robots-client';
+import { ComplianceRequestPolicy, RequestPolicy } from './compliance/request-policy';
 
 interface AntiBotRuntimeConfig {
   enabled: boolean;
@@ -57,6 +61,12 @@ interface AntiBotRuntimeConfig {
 interface CrawlerExecutionOptions {
   headless: boolean;
   slowMoMs: number;
+  compliance?: {
+    userAgent: string;
+    maxPages: number;
+    maxScrollSteps: number;
+    maxScrollTimeMs: number;
+  };
   antiBot: AntiBotRuntimeConfig;
 }
 
@@ -102,7 +112,24 @@ async function maybeDetectChallenge(
   if (executionOptions.antiBot.blockMetrics.enabled) {
     safeRecordDomainBlock(config, challenge.type, executionOptions);
   }
+  if (!executionOptions.headless) {
+    await waitForManualChallengeResolution(page, executionOptions);
+  }
   return true;
+}
+
+async function waitForManualChallengeResolution(
+  page: Page,
+  executionOptions: CrawlerExecutionOptions,
+): Promise<void> {
+  logError('Bloqueio anti-bot aguardando resolução manual no modo visível');
+  while (await detectChallenge(page, executionOptions.antiBot.challengeDetection) !== null) {
+    if (typeof page.waitForTimeout === 'function') {
+      await page.waitForTimeout(1000);
+    } else {
+      return;
+    }
+  }
 }
 
 async function captureArtifacts(page: Page, config: CrawlerConfig): Promise<SessionArtifacts> {
@@ -116,7 +143,13 @@ async function captureArtifacts(page: Page, config: CrawlerConfig): Promise<Sess
   return { desktopPath, mobilePath, htmlPath, html };
 }
 
-async function buildAndPersistManifest(page: Page, config: CrawlerConfig, artifacts: SessionArtifacts) {
+async function buildAndPersistManifest(
+  page: Page,
+  config: CrawlerConfig,
+  artifacts: SessionArtifacts,
+  executionOptions: CrawlerExecutionOptions,
+  decisions: ComplianceDecision[],
+) {
   const branding = await extractBranding(page);
   const metadata = extractMetadata(artifacts.html);
   const parsedSite = parseSite(artifacts.html, config.url);
@@ -133,6 +166,18 @@ async function buildAndPersistManifest(page: Page, config: CrawlerConfig, artifa
     metadata,
     branding,
     contacts,
+    compliance: {
+      userAgent: executionOptions.compliance?.userAgent ?? '',
+      status: 'done',
+      decisions: decisions.length > 0 ? decisions : [{
+        url: config.url,
+        at: new Date().toISOString(),
+        allowed: true,
+        source: 'origin-fallback',
+        rule: null,
+        status: null,
+      }],
+    },
   });
   const siteJsonFile = await saveSiteManifest(siteManifest, config.outputDir);
   return { siteManifest, siteJsonFile, parsedSite, branding, contacts };
@@ -142,17 +187,51 @@ async function executeCrawl(
   config: CrawlerConfig,
   executionOptions: CrawlerExecutionOptions,
   runtime: BrowserRuntime,
+  requestPolicy?: RequestPolicy,
 ): Promise<CrawlerResult | null> {
   if (executionOptions.antiBot.blockMetrics.enabled) {
     safeRecordDomainAttempt(config, executionOptions);
   }
 
+  const decisions: ComplianceDecision[] = [];
+
   const delayBeforeAction = createHumanizedDelay(executionOptions.antiBot.humanizedDelay);
-  const preparer = new PagePreparationService(undefined, undefined, delayBeforeAction);
+  const preparationConfig = executionOptions.compliance
+    ? {
+      ...DEFAULT_PREPARATION_CONFIG,
+      maxScrollSteps: executionOptions.compliance.maxScrollSteps,
+      maxScrollTimeMs: executionOptions.compliance.maxScrollTimeMs,
+    }
+    : undefined;
+  const preparer = new PagePreparationService(preparationConfig, undefined, delayBeforeAction);
+
+  if (requestPolicy !== undefined) {
+    const navigationDecision = await requestPolicy.evaluateRequest(new URL(config.url));
+    decisions.push({
+      url: config.url,
+      at: new Date().toISOString(),
+      allowed: navigationDecision.allowed,
+      source: navigationDecision.reason === 'robots'
+        ? 'robots'
+        : navigationDecision.reason === 'tracker'
+          ? 'exception'
+          : 'origin-fallback',
+      rule: navigationDecision.robots?.rule ?? null,
+      status: null,
+    });
+    if (!navigationDecision.allowed) {
+      logError(`Navegação bloqueada pela política de compliance: ${navigationDecision.reason}`);
+      return null;
+    }
+  }
 
   return runtime.runInIsolatedContext(async (page: Page) => {
     logPage(`Carregando página: ${config.url}`);
-    await loadPage(page, config.url, delayBeforeAction);
+    if (requestPolicy !== undefined) {
+      await loadPage(page, config.url, delayBeforeAction, requestPolicy);
+    } else {
+      await loadPage(page, config.url, delayBeforeAction);
+    }
 
     const isBlocked = await maybeDetectChallenge(page, config, executionOptions);
     if (isBlocked) {
@@ -165,7 +244,13 @@ async function executeCrawl(
     logSuccess(`Página preparada em ${prepResult.totalDurationMs}ms`);
 
     const artifacts = await captureArtifacts(page, config);
-    const { siteManifest, siteJsonFile, parsedSite, branding, contacts } = await buildAndPersistManifest(page, config, artifacts);
+    const { siteManifest, siteJsonFile, parsedSite, branding, contacts } = await buildAndPersistManifest(
+      page,
+      config,
+      artifacts,
+      executionOptions,
+      decisions,
+    );
 
     return {
       url: config.url,
@@ -179,7 +264,7 @@ async function executeCrawl(
       branding,
       contacts,
     };
-  });
+  }, requestPolicy);
 }
 
 export async function runCrawler(
@@ -219,14 +304,22 @@ async function executeCrawlerSession(
     maxAttempts: globalConfig.retry.maxAttempts,
     backoffMs: globalConfig.retry.backoffMs,
   };
+  const compliance = globalConfig.compliance;
+  const requestPolicy = compliance
+    ? new ComplianceRequestPolicy(
+      new URL(config.url).origin,
+      compliance,
+      new DefaultRobotsClient(compliance),
+    )
+    : undefined;
 
   const ownedRuntime = runtime ?? await createBrowserRuntime(buildBrowserSessionConfig(globalConfig));
 
   try {
-    const result = await withRetry(() => executeCrawl(config, executionOptions, ownedRuntime), retryOptions);
+    const result = await withRetry(() => executeCrawl(config, executionOptions, ownedRuntime, requestPolicy), retryOptions);
 
     if (result === null) {
-      logSuccess('Processo concluído sem extração: domínio bloqueado por challenge');
+      logSuccess('Processo concluído sem extração: domínio bloqueado por compliance ou challenge');
       return null;
     }
 
@@ -243,9 +336,18 @@ function buildExecutionOptions(globalConfig: GlobalConfig): CrawlerExecutionOpti
   const antiBot = globalConfig.browser.antiBot;
   const isEnabled = antiBot.enabled;
   const browserConfig = buildBrowserSessionConfig(globalConfig);
+  const compliance = globalConfig.compliance;
 
   return {
     ...browserConfig,
+    compliance: compliance
+      ? {
+        userAgent: compliance.userAgent,
+        maxPages: compliance.maxPages,
+        maxScrollSteps: compliance.maxScrollSteps,
+        maxScrollTimeMs: compliance.maxScrollTimeMs,
+      }
+      : undefined,
     antiBot: {
       ...browserConfig.antiBot,
       humanizedDelay: {
@@ -270,6 +372,7 @@ export function buildBrowserSessionConfig(globalConfig: GlobalConfig): BrowserSe
   return {
     headless: globalConfig.browser.headless,
     slowMoMs: globalConfig.browser.slowMoMs,
+    userAgent: globalConfig.compliance?.userAgent,
     antiBot: {
       enabled: antiBot.enabled && antiBot.stealth,
       rotateFingerprint: antiBot.rotateFingerprint,

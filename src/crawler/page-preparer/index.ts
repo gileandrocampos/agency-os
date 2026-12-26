@@ -60,7 +60,12 @@ export class PagePreparationService {
     }
 
     if (config.scrollActivation) {
-      steps.push(new ScrollActivator(config.scrollDelay, config.maxScrollSteps, beforeInteractionDelay));
+      steps.push(new ScrollActivator(
+        config.scrollDelay,
+        config.maxScrollSteps,
+        beforeInteractionDelay,
+        config.maxScrollTimeMs,
+      ));
     }
 
     steps.push(new IdleWaiter(config.networkIdleTimeout));

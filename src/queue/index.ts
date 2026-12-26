@@ -5,6 +5,7 @@ export {
 	claimNextPending,
 	markDone,
 	markFailed,
+	markBlocked,
 	recoverRunningJobs,
 	retryFailedByUrl,
 	countPending,

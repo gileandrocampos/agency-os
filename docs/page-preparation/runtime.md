@@ -30,6 +30,7 @@ const DEFAULT_PREPARATION_CONFIG: PreparationConfig = {
   scrollActivation: true,
   scrollDelay: 300,       // ms entre passos de scroll
   maxScrollSteps: 20,     // máximo 20 passos de scroll
+  maxScrollTimeMs: 30000, // máximo 30s de scroll
   networkIdleTimeout: 5000, // 5s aguardando rede ociosa
 };
 ```

@@ -34,12 +34,22 @@ const GENERIC_CHALLENGE_MARKERS = [
 ];
 const CAPTCHA_BLOCK_MARKERS = [
   'cdn-cgi/challenge-platform',
-  'cf-chl-',
-  'cf-turnstile',
-  'datadome',
-  'captcha-delivery.com',
-  'geo.captcha-delivery.com',
+  'cf-chl-bypass',
+  'captcha-delivery.com/challenge',
+  'geo.captcha-delivery.com/captcha',
   'why_captcha',
+];
+const CLOUDFLARE_BLOCK_MARKERS = [
+  'cdn-cgi/challenge-platform',
+  'cf-chl-bypass',
+  'cf-chl-',
+  'just a moment',
+  'attention required',
+];
+const DATADOME_BLOCK_MARKERS = [
+  'ddv=',
+  'ddoriginalreferrer',
+  'datadome challenge',
 ];
 
 export async function detectChallenge(
@@ -98,6 +108,14 @@ function isValidBlockingMatch(
 
   if (isCaptchaPattern(pattern)) {
     return CAPTCHA_BLOCK_MARKERS.some((marker) => signals.html.includes(marker));
+  }
+
+  if (challengeType === 'cloudflare') {
+    return CLOUDFLARE_BLOCK_MARKERS.some((marker) => signals.html.includes(marker));
+  }
+
+  if (challengeType === 'datadome') {
+    return DATADOME_BLOCK_MARKERS.some((marker) => signals.html.includes(marker));
   }
 
   return hasGenericChallengeEvidence(signals);

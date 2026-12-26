@@ -6,6 +6,7 @@ export interface PreparationConfig {
   scrollActivation: boolean;
   scrollDelay: number;
   maxScrollSteps: number;
+  maxScrollTimeMs: number;
   networkIdleTimeout: number;
   waitForSelectors?: string[];
 }
@@ -16,6 +17,7 @@ export const DEFAULT_PREPARATION_CONFIG: PreparationConfig = {
   scrollActivation: true,
   scrollDelay: 300,
   maxScrollSteps: 20,
+  maxScrollTimeMs: 30000,
   networkIdleTimeout: 5000,
 };
 

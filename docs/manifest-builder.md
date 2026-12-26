@@ -64,6 +64,9 @@ Responsabilidades:
 O manifesto final contém:
 
 - `source`: dados da sessão e caminhos dos artefatos.
+- `source.userAgent`: UA identificável usada na sessão, quando configurada.
+- `compliance`: auditoria opcional da execução, com UA, status (`done`/`blocked`/`failed`) e decisões por URL.
+- Cada decisão registra URL, horário, permissão, origem (`robots`/`origin-fallback`/`exception`), regra e status HTTP.
 - `content`: conteúdo textual e estrutural da página.
 - `content.contact`: contatos estruturados extraídos do HTML renderizado (telefones, WhatsApp, e-mails, endereço, social, mapas, horários, formulários, CTAs e filiais).
 - `analysis`: espaço para auditorias futuras, começando por SEO e UX.

@@ -100,6 +100,64 @@ describe('JsonFileConfigService', () => {
     expect(config.queue.concurrency).toEqual({ default: 1, max: 4 });
   });
 
+  it('aplica defaults estritos de compliance', async () => {
+    await fs.writeFile(configFilePath, JSON.stringify({}), 'utf-8');
+    const service = new JsonFileConfigService(configFilePath);
+
+    const config = await service.read();
+
+    expect(config.compliance.robots).toEqual({
+      enabled: true,
+      cacheTtlMs: 86400000,
+      maxBytes: 512000,
+      redirectLimit: 5,
+    });
+    expect(config.compliance.blockTrackers).toBe(true);
+    expect(config.compliance.captcha).toEqual({ manualResolve: true, maxConcurrency: 1 });
+    expect(config.compliance.maxPages).toBe(20);
+    expect(config.compliance.maxScrollSteps).toBe(20);
+    expect(config.compliance.maxScrollTimeMs).toBe(30000);
+  });
+
+  it('rejeita contato de compliance inválido', async () => {
+    await fs.writeFile(
+      configFilePath,
+      JSON.stringify({ compliance: { contactUrl: 'ftp://contato.invalido' } }),
+      'utf-8',
+    );
+    const service = new JsonFileConfigService(configFilePath);
+
+    await expect(service.read()).rejects.toThrow(/contactUrl deve ser uma URL HTTP/);
+  });
+
+  it('rejeita configuração de compliance que desativa proteções estritas', async () => {
+    await fs.writeFile(
+      configFilePath,
+      JSON.stringify({
+        compliance: {
+          robots: { enabled: false },
+          blockTrackers: false,
+          captcha: { manualResolve: false, maxConcurrency: 2 },
+        },
+      }),
+      'utf-8',
+    );
+    const service = new JsonFileConfigService(configFilePath);
+
+    await expect(service.read()).rejects.toThrow(/robots.enabled deve ser true/);
+  });
+
+  it('rejeita exceção de domínio sem motivo', async () => {
+    await fs.writeFile(
+      configFilePath,
+      JSON.stringify({ compliance: { domainExceptions: [{ domain: 'example.com', reason: '' }] } }),
+      'utf-8',
+    );
+    const service = new JsonFileConfigService(configFilePath);
+
+    await expect(service.read()).rejects.toThrow(/reason deve ser informada/);
+  });
+
   it('aceita concorrência dentro da faixa configurada', async () => {
     await fs.writeFile(
       configFilePath,

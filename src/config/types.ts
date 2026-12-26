@@ -62,6 +62,30 @@ export interface QueueConcurrencyConfig {
   [key: string]: JsonValue;
 }
 
+export interface ComplianceConfig {
+  userAgent: string;
+  contactUrl: string;
+  robots: {
+    enabled: true;
+    cacheTtlMs: number;
+    maxBytes: number;
+    redirectLimit: number;
+    [key: string]: JsonValue;
+  };
+  crawlDelayMs: number;
+  maxPages: number;
+  maxScrollSteps: number;
+  maxScrollTimeMs: number;
+  blockTrackers: true;
+  captcha: {
+    manualResolve: true;
+    maxConcurrency: number;
+    [key: string]: JsonValue;
+  };
+  domainExceptions: Array<{ domain: string; reason: string }>;
+  [key: string]: JsonValue;
+}
+
 export interface GlobalConfig {
   storage: {
     logsDir: string;
@@ -69,6 +93,7 @@ export interface GlobalConfig {
     [key: string]: JsonValue;
   };
   browser: BrowserConfig;
+  compliance: ComplianceConfig;
   queue: {
     concurrency: QueueConcurrencyConfig;
     [key: string]: JsonValue;

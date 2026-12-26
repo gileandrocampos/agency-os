@@ -187,6 +187,21 @@ export function markFailed(id: string, errorMessage: string): void {
   `).run(willRetry ? 'pending' : 'failed', newAttempts, errorMessage, now, id);
 }
 
+export function markBlocked(id: string, errorMessage: string): void {
+  const now = new Date().toISOString();
+  const job = db.prepare('SELECT * FROM jobs WHERE id = ?').get(id) as RawJob | undefined;
+
+  if (!job) {
+    throw new Error(`markBlocked: job com id ${id} não encontrado`);
+  }
+
+  db.prepare(`
+    UPDATE jobs
+    SET status = 'blocked', attempts = ?, error = ?, updated_at = ?
+    WHERE id = ?
+  `).run(job.attempts + 1, errorMessage, now, id);
+}
+
 export function recoverRunningJobs(): number {
   const now = new Date().toISOString();
   const staleBefore = new Date(Date.now() - RUNNING_JOB_LEASE_MS).toISOString();

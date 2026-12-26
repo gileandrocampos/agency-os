@@ -115,6 +115,26 @@
     "maxAttempts": 3,
     "backoffMs": 1000
   },
+  "compliance": {
+    "userAgent": "AgencyOS/1.0 (+https://github.com/gileandrocampos/agency-os)",
+    "contactUrl": "https://github.com/gileandrocampos/agency-os",
+    "robots": {
+      "enabled": true,
+      "cacheTtlMs": 86400000,
+      "maxBytes": 512000,
+      "redirectLimit": 5
+    },
+    "crawlDelayMs": 1000,
+    "maxPages": 20,
+    "maxScrollSteps": 20,
+    "maxScrollTimeMs": 30000,
+    "blockTrackers": true,
+    "captcha": {
+      "manualResolve": true,
+      "maxConcurrency": 1
+    },
+    "domainExceptions": []
+  },
   "queue": {
     "concurrency": {
       "default": 1,

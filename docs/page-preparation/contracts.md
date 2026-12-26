@@ -18,6 +18,7 @@ Configuração que controla quais etapas são executadas e seus parâmetros.
 | `scrollActivation`   | `boolean`  | `true`  | Ativa o step de scroll para trigger de lazy load       |
 | `scrollDelay`        | `number`   | `300`   | Intervalo entre passos de scroll em milissegundos      |
 | `maxScrollSteps`     | `number`   | `20`    | Número máximo de passos de scroll descendente          |
+| `maxScrollTimeMs`    | `number`   | `30000` | Tempo máximo total para executar o scroll em ms        |
 | `networkIdleTimeout` | `number`   | `5000`  | Tempo máximo de espera por rede ociosa em ms           |
 | `waitForSelectors`   | `string[]` | —       | (Opcional) Seletores CSS a aguardar antes de prosseguir|
 

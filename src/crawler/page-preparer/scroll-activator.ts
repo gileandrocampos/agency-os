@@ -8,6 +8,7 @@ export class ScrollActivator implements PreparationStep {
     private readonly scrollDelay: number,
     private readonly maxScrollSteps: number,
     private readonly beforeScrollDelay?: () => Promise<number>,
+    private readonly maxScrollTimeMs: number = 30000,
   ) {}
 
   async run(page: Page): Promise<PreparationStepResult> {
@@ -16,14 +17,24 @@ export class ScrollActivator implements PreparationStep {
       const scrollHeight = await page.evaluate(() => document.body.scrollHeight);
       const viewportHeight = page.viewportSize()?.height ?? 768;
       const steps = Math.min(Math.ceil(scrollHeight / viewportHeight), this.maxScrollSteps);
+      let executedSteps = 0;
 
       for (let i = 1; i <= steps; i++) {
+        if (Date.now() - start >= this.maxScrollTimeMs) {
+          break;
+        }
         if (this.beforeScrollDelay !== undefined) {
           await this.beforeScrollDelay();
         }
 
+        if (Date.now() - start >= this.maxScrollTimeMs) {
+          break;
+        }
         await page.evaluate((y) => window.scrollTo(0, y), i * viewportHeight);
-        await new Promise<void>((resolve) => setTimeout(resolve, this.scrollDelay));
+        const remainingTime = Math.max(0, this.maxScrollTimeMs - (Date.now() - start));
+        const delay = Math.min(Math.max(0, this.scrollDelay), remainingTime);
+        await new Promise<void>((resolve) => setTimeout(resolve, delay));
+        executedSteps++;
       }
 
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -33,7 +44,7 @@ export class ScrollActivator implements PreparationStep {
         executed: true,
         success: true,
         durationMs: Date.now() - start,
-        detail: `Scrolled ${steps} steps`,
+        detail: `Scrolled ${executedSteps} steps`,
       };
     } catch (error) {
       return {

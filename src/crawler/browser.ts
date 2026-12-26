@@ -1,6 +1,7 @@
 import { chromium } from 'patchright';
 import type { Page } from 'playwright';
 import { BrowserFingerprintProfile, selectSessionFingerprint } from './anti-bot/fingerprint-rotator';
+import type { RequestPolicy } from './compliance/request-policy';
 
 export interface BrowserSession {
   page: Page;
@@ -10,6 +11,7 @@ export interface BrowserSession {
 export interface BrowserSessionConfig {
   headless: boolean;
   slowMoMs: number;
+  userAgent?: string;
   antiBot: {
     enabled: boolean;
     rotateFingerprint: boolean;
@@ -27,7 +29,10 @@ const DEFAULT_BROWSER_CONFIG: BrowserSessionConfig = {
   },
 };
 
-export async function createBrowserSession(config: BrowserSessionConfig = DEFAULT_BROWSER_CONFIG): Promise<BrowserSession> {
+export async function createBrowserSession(
+  config: BrowserSessionConfig = DEFAULT_BROWSER_CONFIG,
+  requestPolicy?: RequestPolicy,
+): Promise<BrowserSession> {
   const browser = await chromium.launch({
     headless: config.headless,
     slowMo: config.slowMoMs,
@@ -38,6 +43,7 @@ export async function createBrowserSession(config: BrowserSessionConfig = DEFAUL
     const context = await browser.newContext(contextOptions);
     const page = await context.newPage();
     assertBrowserPageContract(page);
+    await installRequestPolicy(context, requestPolicy);
 
     return {
       page,
@@ -80,6 +86,38 @@ function assertBrowserPageContract(page: unknown): asserts page is Page {
   }
 }
 
+async function installRequestPolicy(
+  context: object,
+  requestPolicy?: RequestPolicy,
+): Promise<void> {
+  if (!requestPolicy) {
+    return;
+  }
+
+  const routableContext = context as unknown as {
+    route: (pattern: string, handler: (route: unknown) => Promise<void>) => Promise<void>;
+  };
+
+  await routableContext.route('**/*', async (route: unknown) => {
+    const candidate = route as {
+      request: () => { url: () => string };
+      abort: () => Promise<void>;
+      continue: () => Promise<void>;
+    };
+    const url = candidate.request().url();
+    if (!/^https?:\/\//i.test(url)) {
+      await candidate.continue();
+      return;
+    }
+    const decision = await requestPolicy.evaluateRequest(new URL(url));
+    if (decision.allowed) {
+      await candidate.continue();
+    } else {
+      await candidate.abort();
+    }
+  });
+}
+
 function buildContextOptions(config: BrowserSessionConfig): Record<string, unknown> {
   const fingerprint = selectSessionFingerprint({
     enabled: config.antiBot.enabled,
@@ -88,10 +126,10 @@ function buildContextOptions(config: BrowserSessionConfig): Record<string, unkno
   });
 
   if (fingerprint === null) {
-    return {};
+    return config.userAgent ? { userAgent: config.userAgent } : {};
   }
 
-  return {
+  const options = {
     userAgent: fingerprint.userAgent,
     locale: fingerprint.locale,
     viewport: fingerprint.viewport,
@@ -100,10 +138,14 @@ function buildContextOptions(config: BrowserSessionConfig): Record<string, unkno
     deviceScaleFactor: fingerprint.deviceScaleFactor,
     extraHTTPHeaders: fingerprint.extraHeaders,
   };
+  if (config.userAgent) {
+    options.userAgent = config.userAgent;
+  }
+  return options;
 }
 
 export interface BrowserRuntime {
-  runInIsolatedContext<T>(task: (page: Page) => Promise<T>): Promise<T>;
+  runInIsolatedContext<T>(task: (page: Page) => Promise<T>, requestPolicy?: RequestPolicy): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -143,7 +185,7 @@ export async function createBrowserRuntime(
     }
   }
 
-  async function runInIsolatedContext<T>(task: (page: Page) => Promise<T>): Promise<T> {
+  async function runInIsolatedContext<T>(task: (page: Page) => Promise<T>, requestPolicy?: RequestPolicy): Promise<T> {
     const activeBrowser = await ensureBrowser();
     let context: Awaited<ReturnType<typeof activeBrowser.newContext>> | null = null;
 
@@ -151,6 +193,7 @@ export async function createBrowserRuntime(
       context = await activeBrowser.newContext(buildContextOptions(config));
       const page = await context.newPage();
       assertBrowserPageContract(page);
+      await installRequestPolicy(context, requestPolicy);
       return await task(page);
     } catch (error) {
       if (browser === activeBrowser && !isBrowserConnected(activeBrowser)) {
